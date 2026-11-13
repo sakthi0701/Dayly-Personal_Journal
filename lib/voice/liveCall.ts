@@ -9,7 +9,7 @@
  */
 
 import type { LiveServerMessage, Session } from '@google/genai';
-import { END_CALL_TOOL, LIVE_API_VERSION, LIVE_MODEL, MAX_CALL_MS } from './constants';
+import { END_CALL_TOOL, LIVE_API_VERSION, LIVE_MODEL, MAX_CALL_MS, type CallKind } from './constants';
 
 export type CallStatus = 'connecting' | 'live' | 'ended' | 'error';
 
@@ -91,6 +91,7 @@ function pcm16ToFloat(b64: string): Float32Array<ArrayBuffer> {
 
 export class SenseiLiveCall {
   private cb: CallCallbacks;
+  private kind: CallKind;
   private session: Session | null = null;
   private stream: MediaStream | null = null;
   private inCtx: AudioContext | null = null;
@@ -111,8 +112,9 @@ export class SenseiLiveCall {
   private openUser: TranscriptLine | null = null;
   private openSensei: TranscriptLine | null = null;
 
-  constructor(cb: CallCallbacks) {
+  constructor(cb: CallCallbacks, kind: CallKind = 'checkin') {
     this.cb = cb;
+    this.kind = kind;
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────────
@@ -135,7 +137,12 @@ export class SenseiLiveCall {
       this.levelBuf = new Uint8Array(new ArrayBuffer(this.analyser.fftSize));
       this.analyser.connect(this.outCtx.destination);
 
-      const res = await fetch('/api/voice/token', { method: 'POST' });
+      // The kind picks the server-side prompt (check-in vs end-of-day journal), locked into the token
+      const res = await fetch('/api/voice/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: this.kind }),
+      });
       const data = await res.json().catch(() => ({}));
       if (this.ended) return this.release();
       if (!res.ok || !data.token) throw new Error(data.error || 'Could not reach Jarvis');

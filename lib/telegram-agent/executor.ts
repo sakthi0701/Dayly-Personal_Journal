@@ -11,6 +11,8 @@ import { updateUserStatsOnEntry } from '@/lib/gamification';
 import { getUserStats } from '@/lib/gamification';
 import { getRemoteTimer, isLive, elapsedSeconds, startRemoteTimer, endRemoteTimer } from '@/lib/remoteTimer';
 import type { ToolName } from './tools';
+import { startPause, endPause } from '@/lib/callPause';
+import { rememberFact, forgetFact } from '@/lib/ai/jarvisMemory';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -42,9 +44,13 @@ export function getISTDateString(): string {
 function istToUtc(istString: string): string {
   // istString is like "2026-10-05T14:00:00" — treat as IST (UTC+5:30)
   const istOffsetMs = 5.5 * 60 * 60 * 1000;
-  const localDate = new Date(istString);
-  const utcDate = new Date(localDate.getTime() - istOffsetMs);
-  return utcDate.toISOString();
+  // Parse the wall-clock time as UTC first ('Z'), THEN shift by IST. Plain `new Date(istString)` uses the
+  // server's own timezone: correct on Vercel (UTC) but 5.5 h off on an IST machine, which made a local
+  // pause_calls "end in the past". Don't drop the 'Z'.
+  // A string that already carries a zone ("…+05:30") is absolute — don't shift it again.
+  if (/(Z|[+-]\d{2}:?\d{2})$/.test(istString)) return new Date(istString).toISOString();
+  const wallClockAsUtc = new Date(`${istString}Z`);
+  return new Date(wallClockAsUtc.getTime() - istOffsetMs).toISOString();
 }
 
 /** IST window for "today" — returns UTC ISO strings for Supabase range queries */
@@ -582,6 +588,28 @@ async function execSetReminder(args: {
   };
 }
 
+async function execPauseCalls(args: { until_ist: string; reason?: string }): Promise<ToolResult['data'] & { summary: string }> {
+  const untilUtc = istToUtc(args.until_ist);
+  const until = new Date(untilUtc).getTime();
+  const now = Date.now();
+  // Guard the router's time maths: a pause must end in the future and within a day
+  if (!Number.isFinite(until) || until <= now) {
+    return { paused: false, summary: `Not paused: ${args.until_ist} IST is not in the future. Ask until when.` };
+  }
+  if (until - now > 24 * 3_600_000) {
+    return { paused: false, summary: 'Not paused: breaks longer than 24 hours are not supported. Ask for a time today.' };
+  }
+  const reason = (args.reason ?? '').trim() || 'break';
+  await startPause(untilUtc, reason);
+  const time = new Date(untilUtc).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
+  return { paused: true, until_ist: args.until_ist, reason, summary: `Check-in calls paused until ${time} (${reason}). Deadline alerts stay on.` };
+}
+
+async function execResumeCalls(): Promise<ToolResult['data'] & { summary: string }> {
+  const ended = await endPause();
+  return { resumed: ended > 0, summary: ended > 0 ? 'Calls are back on.' : 'Calls were not paused.' };
+}
+
 async function execListReminders(): Promise<ToolResult['data'] & { summary: string }> {
   const { data: reminders } = await supabase
     .from('telegram_reminders')
@@ -680,6 +708,23 @@ export async function executeTools(toolCalls: ToolCall[]): Promise<ToolResult[]>
         case 'list_reminders':
           data = await execListReminders();
           break;
+        case 'pause_calls':
+          data = await execPauseCalls(args as Parameters<typeof execPauseCalls>[0]);
+          break;
+        case 'resume_calls':
+          data = await execResumeCalls();
+          break;
+        case 'remember_fact': {
+          const fact = String((args as { fact?: string }).fact ?? '');
+          const r = await rememberFact(fact);
+          data = { ...r, fact, summary: r.saved ? `Remembered: "${fact}"` : r.duplicate ? 'Already knew that.' : 'Nothing to remember.' };
+          break;
+        }
+        case 'forget_fact': {
+          const gone = await forgetFact(String((args as { hint?: string }).hint ?? ''));
+          data = { forgotten: gone, summary: gone ? `Forgot: "${gone}"` : 'No saved fact matched — nothing forgotten.' };
+          break;
+        }
         case 'delete_reminder':
           data = await execDeleteReminder(args as Parameters<typeof execDeleteReminder>[0]);
           break;
@@ -757,7 +802,13 @@ export async function buildActiveSnapshot(): Promise<ActiveSnapshot> {
   const topTasks = (tasksRes.data ?? []).map((t) => `"${t.title}" (${t.status})`);
   const topPressure = (pressureRes.data ?? []).map((t) => {
     const urgency = t.priority <= 1 ? '🔴' : t.priority <= 2 ? '🟠' : '🟡';
-    const deadline = t.deadline ? ` due ${new Date(t.deadline).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })}` : '';
+    // Timestamped deadlines include the time, so "you have the standup at 10 pm" is possible when they take a break
+    const deadline = t.deadline
+      ? ` due ${new Date(t.deadline).toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short',
+          ...(t.deadline.length > 10 ? { hour: 'numeric', minute: '2-digit', hour12: true } : {}),
+        })}`
+      : '';
     return `${urgency} "${t.title}"${deadline}`;
   });
 

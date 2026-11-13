@@ -1,7 +1,7 @@
 /**
  * POST /api/voice/save
  *
- * Body: { durationSec: number, lines: { role: 'user' | 'Jarvis' | 'action', text: string }[] }
+ * Body: { durationSec: number, kind?: 'checkin' | 'journal', lines: { role: 'user' | 'Jarvis' | 'action', text: string }[] }
  *
  * Stores ONE condensed recap of the call in telegram_messages, so the next Telegram
  * check-in can follow up on what was promised on the call.
@@ -11,11 +11,12 @@
 
 import { NextResponse } from 'next/server';
 import { saveHistory } from '@/lib/telegram-agent/pipeline';
+import { JOURNAL_RECAP_HEADER } from '@/lib/voice/journal';
 
 const MAX_CHARS = 1500;
 
 export async function POST(request: Request) {
-  const { durationSec, lines } = await request.json().catch(() => ({}));
+  const { durationSec, lines, kind } = await request.json().catch(() => ({}));
   if (!Array.isArray(lines) || lines.length === 0) {
     return NextResponse.json({ saved: false });
   }
@@ -27,7 +28,10 @@ export async function POST(request: Request) {
     .join('\n');
 
   const mins = Math.max(1, Math.round((Number(durationSec) || 0) / 60));
-  const header = `[Voice check-in call, ~${mins} min]\n`;
+  // The 11:30 pm cron looks for the journal header to know the journal call happened
+  const header = kind === 'journal'
+    ? `${JOURNAL_RECAP_HEADER}, ~${mins} min]\n`
+    : `[Voice check-in call, ~${mins} min]\n`;
   // Keep the END of long calls: that's where commitments and saved updates are.
   // (Cutting the tail dropped "mark it done + journal" from a real 3-min call.)
   const room = MAX_CHARS - header.length;

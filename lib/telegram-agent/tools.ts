@@ -17,6 +17,10 @@ export type ToolName =
   | 'set_reminder'
   | 'list_reminders'
   | 'delete_reminder'
+  | 'pause_calls'
+  | 'resume_calls'
+  | 'remember_fact'
+  | 'forget_fact'
   | 'start_focus_timer'
   | 'start_break_timer'
   | 'stop_timer'
@@ -275,6 +279,65 @@ export const AGENT_TOOLS = [
         },
         required: ['label'],
       },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'pause_calls' as ToolName,
+      description:
+        'Pause Jarvis check-in calls and scheduled check-in messages until a time (deadline alerts still arrive). ' +
+        'At that time the user gets a "back from break — ready to work?" message and a call. ' +
+        'Use when they say they are taking a break / gaming / going out UNTIL a time or FOR a duration.',
+      parameters: {
+        type: 'object',
+        properties: {
+          until_ist: { type: 'string', description: 'When the break ends, ISO datetime in IST: YYYY-MM-DDTHH:MM:00.' },
+          reason: { type: 'string', description: 'What they are doing, 1–4 words, e.g. "gaming session", "badminton".' },
+        },
+        required: ['until_ist', 'reason'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'remember_fact' as ToolName,
+      description:
+        'Save something LASTING the user revealed about themselves, so future chats and calls can use it: ' +
+        'a subject/skill they find hard or easy, what helps or hurts their focus, preferences, constraints ' +
+        '(schedule, health, commitments), goals, strengths. Also when they say "remember that…". ' +
+        'NOT for temporary states ("tired right now"), tasks, or things already in their data.',
+      parameters: {
+        type: 'object',
+        properties: {
+          fact: {
+            type: 'string',
+            description: 'One short third-person sentence that makes sense weeks later, e.g. "Finds OOPS polymorphism hard to study."',
+          },
+        },
+        required: ['fact'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'forget_fact' as ToolName,
+      description: 'Delete a fact Jarvis saved about the user. Use when they say "forget that…" or that something is no longer true.',
+      parameters: {
+        type: 'object',
+        properties: { hint: { type: 'string', description: 'Key words of the fact to forget, e.g. "OOPS hard".' } },
+        required: ['hint'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'resume_calls' as ToolName,
+      description: 'End a call pause early. Use when they say they are back early, or "resume my calls".',
+      parameters: { type: 'object', properties: {} },
     },
   },
   {

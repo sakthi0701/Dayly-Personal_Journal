@@ -15,6 +15,7 @@ import { getISTDateString, getTodayISTWindow } from './executor';
 import { loadHistory } from './pipeline';
 import { localHour, partOfDay } from '@/lib/utils/day';
 import { searchMemories } from '@/lib/ai/memory';
+import { listJarvisFacts, formatJarvisFacts } from '@/lib/ai/jarvisMemory';
 import { EVIDENCE_MIN_SCORE, formatSourceDate, recentMemorySources, toMemorySources } from '@/lib/ai/memorySources';
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
@@ -143,6 +144,11 @@ export async function buildAccountabilityContext(): Promise<AccountabilityContex
   // Journal memory — what they recently wrote + what they wrote about today's open items
   const focusTitles = [...pressure.slice(0, 3), ...dated.slice(0, 3), ...goals.slice(0, 2)].map((t) => t.title);
   lines.push(...(await journalSection(focusTitles)));
+
+  // What Jarvis learned about them in past chats/calls (lib/ai/jarvisMemory.ts) — calls + check-ins use it.
+  // Context, not a dependency: on failure the check-in runs without it.
+  const about = formatJarvisFacts(await listJarvisFacts().catch((e) => { console.error('[checkin] Jarvis facts unavailable:', e); return []; }));
+  if (about) lines.push('', about);
 
   return { text: lines.join('\n'), focusInProgress: (activeRes.data?.length ?? 0) > 0 };
 }

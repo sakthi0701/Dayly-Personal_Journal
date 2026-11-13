@@ -34,7 +34,17 @@ export const VOICE_AGENT_TOOLS = [
   'update_task',
   'update_pressure_task',
   'update_goal',
+  'pause_calls',   // "call me after my match" works on a call too
+  'resume_calls',
+  'remember_fact',
+  'forget_fact',
 ] as const;
+
+/** 'checkin' = the scheduled accountability call; 'journal' = the 11 pm end-of-day reflection call. */
+export type CallKind = 'checkin' | 'journal';
+
+/** Local hour the end-of-day journal call rings (ignores the check-in active hours). */
+export const JOURNAL_CALL_HOUR = 23;
 
 /** Voice-only tool: lets Jarvis hang up after saying goodbye. Handled on the client. */
 export const END_CALL_TOOL = 'end_call';

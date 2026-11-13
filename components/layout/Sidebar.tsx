@@ -15,6 +15,7 @@ import {
   Swords,
   Settings,
   Coins,
+  LineChart,
 } from 'lucide-react';
 import MiniPlayer from '@/components/timer/MiniPlayer';
 import CoinsPanel from '@/components/gamification/CoinsPanel';
@@ -30,7 +31,8 @@ const NAV_ITEMS = [
   { href: '/action',  icon: Swords,          label: 'Action'   },
   { href: '/focus',   icon: Timer,           label: 'Focus'    },
   { href: '/entries', icon: BookOpen,        label: 'Journal'  },
-  { href: '/Jarvis',  icon: Brain,           label: 'Jarvis'   },
+  { href: '/chat',    icon: Brain,           label: 'Jarvis'   },
+  { href: '/insights', icon: LineChart,      label: 'Insights' },
   { href: '/settings', icon: Settings,       label: 'Settings' },
 ];
 

@@ -10,6 +10,9 @@
  *   09,11,13,15,17,19:00          → LLM accountability check-in (skipped mid-pomodoro)
  *   21:00                         → LLM evening review
  *   every tick                    → pressure tasks due in ~1h
+ *   check-ins + 21:00 review are skipped while a break pause is active (lib/callPause.ts)
+ *   23:30                         → "tell me about your day" if the 23:00 journal call didn't happen
+ *                                   and the journal isn't written (?dry=1&journal=1 previews it)
  * telegram_reminders (incl. break-over pings) are delivered per-minute by /api/cron/reminders.
  *
  * Auth: `Authorization: Bearer ${CRON_SECRET}`.
@@ -25,6 +28,8 @@ import { saveHistory } from '@/lib/telegram-agent/pipeline';
 import { buildAccountabilityContext, generateCheckIn, type CheckInKind } from '@/lib/telegram-agent/checkin';
 import { settleLastHabitWeek } from '@/lib/habitPenalty';
 import { syncAtlasToday } from '@/lib/atlas-sync';
+import { getJournalStatus, journalCallHappenedToday } from '@/lib/voice/journal';
+import { getActivePause } from '@/lib/callPause';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -66,6 +71,24 @@ async function deadlineAlert(slotStart: number): Promise<string | null> {
     return `- *${t.title}* — due ${time}${est}`;
   });
   return `⏰ *Deadline in about an hour*\n\n${lines.join('\n')}\n\nAre you on it right now?`;
+}
+
+// ── Missed journal call (23:30 IST) ───────────────────────────────────────────
+
+/**
+ * The laptop rings the journal call at 23:00. If no journal call recap was saved and today's journal
+ * still isn't started in the app, ask by text instead (Telegram + the shared in-app chat).
+ * Covers declined/missed calls AND a closed laptop. The 📓 wording is what the router keys on
+ * to journal the reply — keep it.
+ */
+const JOURNAL_NUDGE_TEXT =
+  "📓 Missed you at 11. How did today go — what got done, what didn't, and what's first tomorrow?\n\n" +
+  "Reply here and I'll write it into your journal.";
+
+async function journalNudge(): Promise<string | null> {
+  const [status, called] = await Promise.all([getJournalStatus(), journalCallHappenedToday()]);
+  if (status.writtenInApp || called) return null;
+  return JOURNAL_NUDGE_TEXT;
 }
 
 // ── Weekly habit penalty ──────────────────────────────────────────────────────
@@ -114,9 +137,15 @@ export async function POST(request: Request) {
       }
     }
 
+    // A break pause ("gaming till 9:30") mutes check-ins and the evening review; deadline alerts still go out.
+    // If the pause lookup fails we send as usual: a duplicate nudge beats a silently dropped check-in.
+    const pause = kind && kind !== 'morning' && !forcedKind ? await getActivePause().catch(() => null) : null;
+
     if (kind) {
       const ctx = await buildAccountabilityContext();
-      if (kind === 'checkin' && ctx.focusInProgress && !forcedKind) {
+      if (pause) {
+        skipped = `calls paused until ${pause.until} (${pause.reason})`;
+      } else if (kind === 'checkin' && ctx.focusInProgress && !forcedKind) {
         skipped = 'focus session in progress';
       } else {
         outgoing.push(await generateCheckIn(kind, ctx.text));
@@ -125,6 +154,11 @@ export async function POST(request: Request) {
 
     const alert = await deadlineAlert(slotStart);
     if (alert) outgoing.push(alert);
+
+    if ((ist.getUTCHours() === 23 && ist.getUTCMinutes() === 30) || url.searchParams.get('journal') === '1') {
+      const nudge = await journalNudge();
+      if (nudge) outgoing.push(nudge);
+    }
 
     // Every Monday tick (IST) retries settlement; the ledger key makes repeats no-ops
     if (ist.getUTCDay() === 1 || url.searchParams.get('settle') === '1') {

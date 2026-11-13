@@ -23,15 +23,22 @@ const CHANNEL_ID = 'jarvis-calls';
 
 let channelReady = false;
 
-async function getPlugin() {
+/**
+ * Returns the plugin wrapped in an object — NEVER return the plugin itself from an async function.
+ * Capacitor plugins are Proxies that pretend every method exists, including `.then`, so returning one
+ * from an async function makes the Promise call `plugin.then()` ("not implemented on android") and the
+ * await NEVER settles. That silently stopped every call alarm from being scheduled on Android
+ * (verified on-device, Nov 2026: `await getPlugin()` hung; a wrapped return resolved instantly).
+ */
+async function getPlugin(): Promise<{ LN: typeof import('@capacitor/local-notifications').LocalNotifications }> {
   const { LocalNotifications } = await import('@capacitor/local-notifications');
-  return LocalNotifications;
+  return { LN: LocalNotifications };
 }
 
 /** Heads-up, sound, vibration, visible on the lock screen. Channels are immutable once created on Android. */
 async function ensureChannel(): Promise<void> {
   if (channelReady) return;
-  const LN = await getPlugin();
+  const { LN } = await getPlugin();
   await LN.createChannel({
     id: CHANNEL_ID,
     name: 'Jarvis calls',
@@ -52,7 +59,7 @@ export async function requestCallNotificationPermission(): Promise<boolean> {
     return (await Notification.requestPermission()) === 'granted';
   }
   try {
-    const { display } = await (await getPlugin()).requestPermissions();
+    const { display } = await (await getPlugin()).LN.requestPermissions();
     return display === 'granted';
   } catch {
     return false;
@@ -62,7 +69,7 @@ export async function requestCallNotificationPermission(): Promise<boolean> {
 export async function hasCallNotificationPermission(): Promise<boolean> {
   if (!isNative()) return typeof Notification !== 'undefined' && Notification.permission === 'granted';
   try {
-    return (await (await getPlugin()).checkPermissions()).display === 'granted';
+    return (await (await getPlugin()).LN.checkPermissions()).display === 'granted';
   } catch {
     return false;
   }
@@ -75,7 +82,7 @@ export async function hasCallNotificationPermission(): Promise<boolean> {
 export async function syncCallNotifications(): Promise<void> {
   if (!isNative()) return;
   try {
-    const LN = await getPlugin();
+    const { LN } = await getPlugin();
     await LN.cancel({ notifications: SLOT_IDS });
 
     const s = loadCallSettings();
@@ -109,7 +116,7 @@ export async function syncCallNotifications(): Promise<void> {
 export async function clearDeliveredCallNotifications(): Promise<void> {
   if (!isNative()) return;
   try {
-    const LN = await getPlugin();
+    const { LN } = await getPlugin();
     const { notifications } = await LN.getDeliveredNotifications();
     const ours = notifications.filter((n) => n.id >= FIRST_ID && n.id < FIRST_ID + MAX_SLOTS);
     if (ours.length) await LN.removeDeliveredNotifications({ notifications: ours });
@@ -120,7 +127,7 @@ export async function clearDeliveredCallNotifications(): Promise<void> {
 export async function getExactAlarmStatus(): Promise<'granted' | 'denied' | 'n/a'> {
   if (!isNative()) return 'n/a';
   try {
-    const { exact_alarm } = await (await getPlugin()).checkExactNotificationSetting();
+    const { exact_alarm } = await (await getPlugin()).LN.checkExactNotificationSetting();
     return exact_alarm === 'granted' ? 'granted' : 'denied';
   } catch {
     return 'n/a';
@@ -129,7 +136,7 @@ export async function getExactAlarmStatus(): Promise<'granted' | 'denied' | 'n/a
 
 export async function openExactAlarmSetting(): Promise<void> {
   if (!isNative()) return;
-  try { await (await getPlugin()).changeExactNotificationSetting(); } catch { /* unsupported */ }
+  try { await (await getPlugin()).LN.changeExactNotificationSetting(); } catch { /* unsupported */ }
 }
 
 /** Web only: a system notification while the tab is hidden, so a ring isn't missed. */

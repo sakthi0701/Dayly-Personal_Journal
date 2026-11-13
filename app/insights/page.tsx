@@ -1,0 +1,309 @@
+'use client';
+
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
+} from 'recharts';
+import {
+  Target, TrendingUp, Clock, MessageSquare, ChevronDown, ChevronUp, Flame, LineChart,
+  PlayCircle, BarChart2,
+} from 'lucide-react';
+import SunWarrior from '@/components/gamification/SunWarrior';
+import { getUserTimeZone } from '@/lib/utils/userTimeZone';
+import Link from 'next/link';
+
+// ── Types ────────────────────────────────────────────────────────────────────
+// The "Jarvis Insight" Q&A panel and its thread history were removed: talking to Jarvis now
+// happens on /chat, which shares one conversation with Telegram and the check-in calls.
+interface AnalyticsData {
+  totalFocusMinutes: number;
+  todayFocusMinutes: number;
+  todayPomodoros: number;
+  yesterdayFocusMinutes: number;
+  lastWeekAvgPerDay: number;
+  weeklyBreakdown: { date: string; minutes: number }[];
+  weekdayPattern: { name: string; avgMinutes: number }[];
+  dailyTimeline: { hour: number; blocks: number }[];
+  strictMode: { total: number; passed: number; failed: number };
+  rangeDays: number;
+}
+
+type ChartRange = 7 | 14 | 30 | 90;
+type SecondaryView = 'weekday' | 'peak';
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function formatMins(m: number) {
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r > 0 ? `${h}h ${r}m` : `${h}h`;
+}
+function fmtDate(d: string, range: ChartRange) {
+  const dt = new Date(d);
+  if (range <= 14) return dt.toLocaleDateString('en-US', { weekday: 'short' });
+  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+const RANGES: ChartRange[] = [7, 14, 30, 90];
+
+// ── Main Page ─────────────────────────────────────────────────────────────────
+export default function InsightsPage() {
+  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [userStats, setUserStats] = useState<{ streak_days: number } | null>(null);
+  const [chartRange, setChartRange] = useState<ChartRange>(7);
+  const [secondaryView, setSecondaryView] = useState<SecondaryView>('weekday');
+  const [showDetails, setShowDetails] = useState(false);
+
+  // ── Data loading ─────────────────────────────────────────────────────────────
+  const loadAnalytics = useCallback((range: ChartRange) => {
+    const t = Date.now();
+    const tz = encodeURIComponent(getUserTimeZone());
+    fetch(`/api/stats/pomodoro?range=${range}&tz=${tz}&t=${t}`).then(r => r.json()).then(setAnalytics).catch(() => null);
+  }, []);
+
+  const loadData = useCallback(() => {
+    fetch(`/api/stats/user?t=${Date.now()}`).then(r => r.json())
+      .then(statsData => setUserStats(statsData.stats ?? null))
+      .catch(() => null);
+    loadAnalytics(chartRange);
+  }, [chartRange, loadAnalytics]);
+
+  useEffect(() => {
+    loadData();
+    window.addEventListener('dayly-refresh-tasks', loadData);
+    return () => window.removeEventListener('dayly-refresh-tasks', loadData);
+  }, [loadData]);
+
+  useEffect(() => { loadAnalytics(chartRange); }, [chartRange, loadAnalytics]);
+
+  // ── Derived KPI deltas ────────────────────────────────────────────────────────
+  const todayDelta = useMemo(() => {
+    if (!analytics) return null;
+    const d = analytics.todayFocusMinutes - analytics.yesterdayFocusMinutes;
+    return { value: Math.abs(d), up: d >= 0 };
+  }, [analytics]);
+
+  const weekDelta = useMemo(() => {
+    if (!analytics) return null;
+    const d = analytics.todayFocusMinutes - analytics.lastWeekAvgPerDay;
+    return { value: Math.abs(d), up: d >= 0 };
+  }, [analytics]);
+
+  const strictPassRate = analytics?.strictMode?.total
+    ? Math.round((analytics.strictMode.passed / analytics.strictMode.total) * 100) : null;
+
+  // ── Chart data ────────────────────────────────────────────────────────────────
+  const chartData = useMemo(() =>
+    (analytics?.weeklyBreakdown ?? []).map(d => ({ ...d, label: fmtDate(d.date, chartRange) })),
+    [analytics, chartRange]
+  );
+  const secondaryData = secondaryView === 'weekday'
+    ? (analytics?.weekdayPattern ?? []).map(d => ({ name: d.name, value: d.avgMinutes }))
+    : (analytics?.dailyTimeline ?? []).map(d => ({ name: `${d.hour}h`, value: d.blocks }));
+
+  const hasChartData = chartData.some(d => d.minutes > 0);
+  const hasSecondaryData = secondaryData.some(d => d.value > 0);
+
+  // ── Render ────────────────────────────────────────────────────────────────────
+  return (
+    <div className="min-h-screen bg-zinc-950 text-zinc-200">
+      <div className="max-w-5xl mx-auto px-5 py-8 space-y-6">
+
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+              <LineChart className="w-6 h-6 text-indigo-400" /> Insights
+            </h1>
+            <p className="text-sm text-zinc-500 mt-0.5">Your focus, streak and patterns at a glance.</p>
+          </div>
+          <Link href="/chat" className="flex items-center gap-2 px-4 py-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-300 text-sm rounded-xl transition-all">
+            <MessageSquare className="w-4 h-4" /> Chat with Jarvis
+          </Link>
+        </div>
+
+        {/* ── KPI Row ── */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {/* Hero: Today's focus with delta */}
+          <div className="col-span-2 sm:col-span-2 bg-zinc-900 border border-zinc-800 rounded-2xl p-4 flex items-center justify-between">
+            <div>
+              <div className="flex items-center gap-1.5 mb-1">
+                <Clock className="w-3.5 h-3.5 text-zinc-600" />
+                <span className="text-[10px] text-zinc-600 uppercase tracking-wider font-medium">Today's Focus</span>
+              </div>
+              <p className={`text-3xl font-bold ${(analytics?.todayFocusMinutes ?? 0) > 0 ? 'text-emerald-400' : 'text-zinc-600'}`}>
+                {analytics ? formatMins(analytics.todayFocusMinutes) : '—'}
+              </p>
+              {analytics && (
+                <div className="flex gap-3 mt-1">
+                  {todayDelta && (
+                    <span className={`text-xs font-medium ${todayDelta.up ? 'text-emerald-500' : 'text-rose-500'}`}>
+                      {todayDelta.up ? '↑' : '↓'} {formatMins(todayDelta.value)} vs yesterday
+                    </span>
+                  )}
+                  {weekDelta && (
+                    <span className={`text-xs ${weekDelta.up ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      {weekDelta.up ? '↑' : '↓'} {formatMins(weekDelta.value)} vs 7d avg
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+            {analytics?.todayPomodoros ? (
+              <div className="text-right">
+                <p className="text-2xl font-bold text-orange-400">{analytics.todayPomodoros}</p>
+                <p className="text-[10px] text-zinc-600 uppercase tracking-wider">🍅 pomodoros</p>
+              </div>
+            ) : null}
+          </div>
+
+          <KPICard icon={Flame} label="Streak" value={userStats?.streak_days ? `${userStats.streak_days}d` : '—'} color="text-orange-400" />
+          <KPICard
+            icon={Target} label="Strict Rate"
+            value={strictPassRate !== null ? `${strictPassRate}%` : '—'}
+            color={strictPassRate !== null ? (strictPassRate >= 70 ? 'text-emerald-400' : 'text-amber-400') : 'text-zinc-600'}
+          />
+        </div>
+
+        {/* ── Show Details toggle ── */}
+        {(analytics?.strictMode?.total ?? 0) > 0 && (
+          <div>
+            <button onClick={() => setShowDetails(v => !v)} className="flex items-center gap-1.5 text-xs text-zinc-600 hover:text-zinc-400 transition-colors">
+              {showDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              {showDetails ? 'Hide' : 'Show'} strict mode details
+            </button>
+            {showDetails && (
+              <div className="mt-3 bg-zinc-900 border border-zinc-800 rounded-2xl p-4 grid grid-cols-3 divide-x divide-zinc-800">
+                <StatCell label="Total Sessions" value={String(analytics!.strictMode.total)} color="text-zinc-300" />
+                <StatCell label="Passed" value={String(analytics!.strictMode.passed)} color="text-emerald-400" />
+                <StatCell label="Failed" value={String(analytics!.strictMode.failed)} color="text-rose-400" />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── Main Focus Chart ── */}
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-indigo-400" />
+              <h2 className="text-sm font-semibold text-white">Focus Minutes</h2>
+            </div>
+            {/* Range toggle */}
+            <div className="flex items-center gap-1 bg-zinc-950 border border-zinc-800 rounded-lg p-0.5">
+              {RANGES.map(r => (
+                <button
+                  key={r}
+                  onClick={() => setChartRange(r)}
+                  className={`px-2.5 py-1 text-xs rounded-md font-medium transition-all ${chartRange === r ? 'bg-indigo-600 text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
+                >
+                  {r}d
+                </button>
+              ))}
+            </div>
+          </div>
+          {hasChartData ? (
+            <ResponsiveContainer width="100%" height={160}>
+              <AreaChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: -20 }}>
+                <defs>
+                  <linearGradient id="focusGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#6366f1" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#52525b' }} axisLine={false} tickLine={false} interval={chartRange <= 14 ? 0 : Math.floor(chartRange / 7) - 1} />
+                <YAxis tick={{ fontSize: 10, fill: '#52525b' }} axisLine={false} tickLine={false} />
+                <Tooltip
+                  contentStyle={{ background: '#18181b', border: '1px solid #3f3f46', borderRadius: 10, fontSize: 12 }}
+                  labelStyle={{ color: '#a1a1aa' }} itemStyle={{ color: '#a5b4fc' }}
+                  formatter={(v: number | undefined) => [`${v ?? 0}m`, 'Focus']}
+                />
+                <Area type="monotone" dataKey="minutes" stroke="#6366f1" strokeWidth={2} fill="url(#focusGrad)" dot={false} activeDot={{ r: 4, fill: '#6366f1' }} />
+              </AreaChart>
+            </ResponsiveContainer>
+          ) : (
+            <EmptyChart message={`No focus data for last ${chartRange} days.`} cta={{ label: 'Start a session', href: '/focus' }} />
+          )}
+        </div>
+
+        {/* ── Secondary Chart ── */}
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <BarChart2 className="w-4 h-4 text-emerald-400" />
+              <h2 className="text-sm font-semibold text-white">
+                {secondaryView === 'weekday' ? 'Weekday Pattern' : 'Peak Hours'}
+              </h2>
+            </div>
+            <div className="flex items-center gap-1 bg-zinc-950 border border-zinc-800 rounded-lg p-0.5">
+              {(['weekday', 'peak'] as SecondaryView[]).map(v => (
+                <button key={v} onClick={() => setSecondaryView(v)} className={`px-2.5 py-1 text-xs rounded-md font-medium transition-all ${secondaryView === v ? 'bg-emerald-700 text-white' : 'text-zinc-500 hover:text-zinc-300'}`}>
+                  {v === 'weekday' ? 'Weekday' : 'Peak Hrs'}
+                </button>
+              ))}
+            </div>
+          </div>
+          {hasSecondaryData ? (
+            <ResponsiveContainer width="100%" height={120}>
+              <BarChart data={secondaryData} margin={{ top: 4, right: 4, bottom: 0, left: -20 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#52525b' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: '#52525b' }} axisLine={false} tickLine={false} />
+                <Tooltip
+                  contentStyle={{ background: '#18181b', border: '1px solid #3f3f46', borderRadius: 10, fontSize: 12 }}
+                  labelStyle={{ color: '#a1a1aa' }} itemStyle={{ color: '#6ee7b7' }}
+                  formatter={(v: number | undefined) => [secondaryView === 'weekday' ? `${v ?? 0}m avg` : `${v ?? 0} blocks`, '']}
+                />
+                <Bar dataKey="value" fill="#059669" radius={[4, 4, 0, 0]} maxBarSize={40} />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <EmptyChart message="Data appears after your first focus sessions." cta={{ label: 'Start a session', href: '/focus' }} />
+          )}
+        </div>
+
+        {/* ── Avatar ── */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+          <SunWarrior />
+        </div>
+
+      </div>
+    </div>
+  );
+}
+
+// ── Sub-components ─────────────────────────────────────────────────────────────
+function KPICard({ icon: Icon, label, value, color }: { icon: React.ElementType; label: string; value: string; color: string }) {
+  return (
+    <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+      <div className="flex items-center gap-1.5 mb-1.5">
+        <Icon className="w-3.5 h-3.5 text-zinc-600" />
+        <span className="text-[10px] text-zinc-600 uppercase tracking-wider font-medium">{label}</span>
+      </div>
+      <p className={`text-2xl font-bold ${color}`}>{value}</p>
+    </div>
+  );
+}
+
+function StatCell({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-3 px-4">
+      <span className={`text-xl font-bold ${color}`}>{value}</span>
+      <span className="text-xs text-zinc-600 mt-1 uppercase tracking-wider">{label}</span>
+    </div>
+  );
+}
+
+function EmptyChart({ message, cta }: { message: string; cta?: { label: string; href: string } }) {
+  return (
+    <div className="h-32 flex flex-col items-center justify-center gap-3">
+      <p className="text-xs text-zinc-600 text-center">{message}</p>
+      {cta && (
+        <a href={cta.href} className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 text-xs rounded-lg transition-colors">
+          <PlayCircle className="w-3.5 h-3.5" /> {cta.label}
+        </a>
+      )}
+    </div>
+  );
+}
+

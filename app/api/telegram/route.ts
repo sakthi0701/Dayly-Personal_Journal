@@ -18,7 +18,7 @@ import { NextResponse, after } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { transcribeAudio } from '@/lib/ai/groq';
 import { sendTelegramMessage } from '@/lib/telegram';
-import { runAgentPipeline, saveHistory, processJournalBackground } from '@/lib/telegram-agent/pipeline';
+import { runAgentPipeline, saveHistory, processJournalBackground, getISTDateTimeString } from '@/lib/telegram-agent/pipeline';
 
 export const dynamic = 'force-dynamic';
 // Extend function timeout for LLM calls (Vercel Pro: up to 300s; Hobby: 60s)
@@ -51,21 +51,6 @@ interface TelegramUpdate {
 function isAuthorized(chatId: number): boolean {
   const allowed = process.env.TELEGRAM_CHAT_ID;
   return allowed ? String(chatId) === String(allowed) : false;
-}
-
-// ─── IST datetime string ───────────────────────────────────────────────────────
-
-function getISTDateTimeString(): string {
-  return new Date().toLocaleString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    weekday: 'long',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
 }
 
 // ─── Voice: download and transcribe ───────────────────────────────────────────
@@ -182,11 +167,10 @@ export async function POST(request: Request) {
   // This runs AFTER the response is returned to Telegram, preventing timeouts.
   after(async () => {
     try {
-      // Save conversation history
-      await Promise.all([
-        saveHistory('user', userText!),
-        saveHistory('assistant', agentResult.response),
-      ]);
+      // Save conversation history — one after the other, NOT Promise.all: parallel inserts could
+      // land the reply before the question, and the shared in-app chat shows them in created_at order.
+      await saveHistory('user', userText!);
+      await saveHistory('assistant', agentResult.response);
 
       // Background journal embedding (slow — Mem0 + vector)
       if (agentResult.journalEntryId) {

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Phone, PhoneOff, AlarmClock, Mic, MicOff, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { SenseiLiveCall, type CallStatus, type TranscriptLine } from '@/lib/voice/liveCall';
+import type { CallKind } from '@/lib/voice/constants';
 import SnoozeDial from './SnoozeDial';
 
 /** Unanswered ring auto-stops after this long and counts as a missed call */
@@ -132,7 +133,8 @@ function useRingtone(active: boolean) {
 
 // ── Ringing ────────────────────────────────────────────────────────────────────
 
-function RingView({ onAccept, onDecline, onSnooze, onMissed }: {
+function RingView({ kind, onAccept, onDecline, onSnooze, onMissed }: {
+  kind: CallKind;
   onAccept: () => void; onDecline: () => void; onSnooze: (m: number) => void; onMissed: () => void;
 }) {
   const [snoozing, setSnoozing] = useState(false);
@@ -157,10 +159,10 @@ function RingView({ onAccept, onDecline, onSnooze, onMissed }: {
       <div className="text-center" style={{ animation: 'Jarvis-fade-in 0.4s ease-out both' }}>
         <p className="flex items-center justify-center gap-2 text-[11px] tracking-[0.35em] text-cyan-300/80 uppercase">
           <span className="Jarvis-motion w-1.5 h-1.5 rounded-full bg-cyan-300" style={{ animation: 'Jarvis-caret 1s steps(1) infinite' }} />
-          Incoming check-in
+          {kind === 'journal' ? 'Journal time' : 'Incoming check-in'}
         </p>
         <h2 className="mt-4 text-4xl font-bold tracking-[0.2em] text-white">Jarvis</h2>
-        <p className="mt-2 text-sm text-zinc-400">Wants to hear how your day is going</p>
+        <p className="mt-2 text-sm text-zinc-400">{kind === 'journal' ? "Tell me about your day — I'll write the journal" : 'Wants to hear how your day is going'}</p>
       </div>
 
       <HudOrb ringing />
@@ -233,7 +235,7 @@ function SubtitleLine({ line }: { line: TranscriptLine }) {
   );
 }
 
-function InCallView({ onFinished }: { onFinished: () => void }) {
+function InCallView({ kind, onFinished }: { kind: CallKind; onFinished: () => void }) {
   const [status, setStatus] = useState<CallStatus>('connecting');
   const [detail, setDetail] = useState<string>();
   const [lines, setLines] = useState<TranscriptLine[]>([]);
@@ -259,7 +261,7 @@ function InCallView({ onFinished }: { onFinished: () => void }) {
             fetch('/api/voice/save', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ durationSec, lines: transcript.map(({ role, text }) => ({ role, text })) }),
+              body: JSON.stringify({ durationSec, kind, lines: transcript.map(({ role, text }) => ({ role, text })) }),
               keepalive: true,
             }).catch(() => {});
           }
@@ -267,11 +269,11 @@ function InCallView({ onFinished }: { onFinished: () => void }) {
       },
       onTranscript: setLines,
       onBusy: setBusy,
-    });
+    }, kind);
     callRef.current = call;
     void call.start();
     return () => call.hangup();
-  }, []);
+  }, [kind]);
 
   // Call clock
   useEffect(() => {
@@ -382,8 +384,9 @@ function InCallView({ onFinished }: { onFinished: () => void }) {
 
 export type CallPhase = 'ringing' | 'call';
 
-export default function CallScreen({ phase, onAccept, onDecline, onSnooze, onMissed, onFinished }: {
+export default function CallScreen({ phase, kind = 'checkin', onAccept, onDecline, onSnooze, onMissed, onFinished }: {
   phase: CallPhase;
+  kind?: CallKind;
   onAccept: () => void;
   onDecline: () => void;
   onSnooze: (minutes: number) => void;
@@ -410,8 +413,8 @@ export default function CallScreen({ phase, onAccept, onDecline, onSnooze, onMis
       />
       <div className="relative flex-1 flex flex-col min-h-0 w-full max-w-md mx-auto">
         {phase === 'ringing'
-          ? <RingView onAccept={onAccept} onDecline={onDecline} onSnooze={onSnooze} onMissed={onMissed} />
-          : <InCallView onFinished={onFinished} />}
+          ? <RingView kind={kind} onAccept={onAccept} onDecline={onDecline} onSnooze={onSnooze} onMissed={onMissed} />
+          : <InCallView kind={kind} onFinished={onFinished} />}
       </div>
     </div>
   );

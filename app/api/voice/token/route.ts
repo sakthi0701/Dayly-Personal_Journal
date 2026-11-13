@@ -10,17 +10,33 @@ import { NextResponse } from 'next/server';
 import { EndSensitivity, GoogleGenAI, Modality } from '@google/genai';
 import { buildAccountabilityContext } from '@/lib/telegram-agent/checkin';
 import { loadHistory } from '@/lib/telegram-agent/pipeline';
-import { buildCallInstruction, buildCallTools } from '@/lib/voice/prompt';
-import { END_OF_SPEECH_SILENCE_MS, LIVE_API_VERSION, LIVE_MODEL, LIVE_VOICE, MAX_CALL_MS } from '@/lib/voice/constants';
+import { buildCallInstruction, buildCallTools, buildJournalCallInstruction } from '@/lib/voice/prompt';
+import { getJournalStatus } from '@/lib/voice/journal';
+import { getRecentlyEndedPause } from '@/lib/callPause';
+import {
+  END_OF_SPEECH_SILENCE_MS, LIVE_API_VERSION, LIVE_MODEL, LIVE_VOICE, MAX_CALL_MS, type CallKind,
+} from '@/lib/voice/constants';
 
-export async function POST() {
+export async function POST(request: Request) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json({ error: 'GEMINI_API_KEY is not configured' }, { status: 500 });
   }
+  // Body { kind?: 'checkin' | 'journal' } — no body (old clients) means a check-in
+  const { kind } = await request.json().catch(() => ({}));
+  const callKind: CallKind = kind === 'journal' ? 'journal' : 'checkin';
 
   try {
-    const [context, history] = await Promise.all([buildAccountabilityContext(), loadHistory(6)]);
+    const [context, history, journal, endedPause] = await Promise.all([
+      buildAccountabilityContext(),
+      loadHistory(6),
+      callKind === 'journal' ? getJournalStatus() : null,
+      // A pause that just ended makes this the "welcome back" call; lookup failure → a normal check-in
+      callKind === 'checkin' ? getRecentlyEndedPause().catch(() => null) : null,
+    ]);
+    const systemInstruction = journal
+      ? buildJournalCallInstruction(context.text, journal)
+      : buildCallInstruction(context.text, history, endedPause?.reason);
 
     const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: LIVE_API_VERSION } });
     const now = Date.now();
@@ -35,7 +51,7 @@ export async function POST() {
           model: LIVE_MODEL,
           config: {
             responseModalities: [Modality.AUDIO],
-            systemInstruction: buildCallInstruction(context.text, history),
+            systemInstruction,
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: LIVE_VOICE } } },
             inputAudioTranscription: {},   // subtitles for what the user says
             outputAudioTranscription: {},  // subtitles for what Jarvis says
