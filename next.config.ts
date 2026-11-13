@@ -6,13 +6,18 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_SUPABASE_URL: process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '',
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
   },
+  // user_context.md is read at runtime via fs.readFileSync(process.cwd() + ...) in lib/ai/groq.ts
+  // and lib/telegram-agent/pipeline.ts. Next's file tracer can't see dynamic paths, so without
+  // this the file is missing from Vercel's serverless bundle and Jarvis silently loses its
+  // personal context (the loaders swallow the read error). Do not remove.
+  outputFileTracingIncludes: {
+    '/api/**/*': ['./user_context.md'],
+  },
   serverExternalPackages: [
-    'sqlite3',
     '@langchain/core',
     '@mistralai/mistralai',
     '@qdrant/js-client-rest',
     'cloudflare',
-    'neo4j-driver',
     'ollama',
     'redis',
     '@azure/search-documents',
