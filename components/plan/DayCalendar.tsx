@@ -2,14 +2,14 @@
 
 /**
  * Day Plan calendar: one 04:00 → 04:00 day. Ported from the `new-ui` redesign and restyled in
- * the old zinc/indigo look (user-requested: keep the old UI). Google Calendar events and the
- * Refresh button were left out on purpose.
+ * the old zinc/indigo look (user-requested: keep the old UI).
+ *  - Grey blocks    = Google Calendar events (read-only). A box that clashes with one is warned.
  *  - Dashed boxes   = the plan (plan_blocks). Drag to move (15-minute steps); tap to edit.
  *  - Solid boxes    = what really happened (sittings from time_blocks), drawn OVER the plan, so a
  *                     late start leaves the planned part showing and a long sitting grows past it.
  *  - Running timer  = its sitting grows to now, plus a dotted tail to where the timer will end.
  *  - Overlapping items sit side by side in columns (components/plan/layout.ts).
- *  - Red strips     = unaccounted waking time (07:00–02:00, no focus or break).
+ *  - Red strips     = unaccounted waking time (07:00–02:00, no focus, break or calendar event).
  *  - Bottom edge    = drag it to make a box longer/shorter; the task's estimate and due date follow.
  *  - Empty time     = drag down over it (mouse) or tap it (phone) to create a task in that slot.
  *                     The new box stays on the grid while you name it: drag it or its bottom edge.
@@ -20,11 +20,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DndContext, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent,
 } from '@dnd-kit/core';
-import { AlertTriangle, CalendarClock, Play, Trash2, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Play, RefreshCw, Trash2, X } from 'lucide-react';
 import { useTimer } from '@/components/timer/TimerProvider';
 import { STATS_CHANGED_EVENT } from '@/lib/statsEvents';
 import { PLAN_CHANGED_EVENT, fetchDayPlan, notifyPlanChanged } from '@/lib/plan/client';
 import type { DayPlanData, TrayTask } from '@/lib/plan/day';
+import type { CalendarEvent } from '@/lib/plan/googleCalendar';
 import { layoutColumns, type LayoutSlot } from './layout';
 import {
   DAY_MINUTES, WAKE_END_MIN, WAKE_START_MIN, clock, overlapAfter, type BoxView, type Sitting,
@@ -233,6 +234,24 @@ function BlockText({ title, sub, heightPx, subTone = '' }: { title: string; sub:
   );
 }
 
+/** A Google Calendar event: not clickable, so dragging over it still reaches the lane. */
+function EventBlock({ event, slot, plan }: { event: CalendarEvent; slot: LayoutSlot | undefined; plan: DayPlanData }) {
+  const tz = plan.timeZone;
+  return (
+    <div
+      className="absolute z-[5] overflow-hidden rounded-md border border-zinc-700 bg-zinc-800/80 px-1.5 py-0.5 text-zinc-200 pointer-events-none"
+      style={place(slot, event.startMs, event.endMs, plan.dayStartMs)}
+    >
+      <BlockText
+        title={event.title}
+        sub={`${clock(event.startMs, tz)}–${clock(event.endMs, tz)}`}
+        heightPx={heightOf(event.startMs, event.endMs)}
+        subTone="text-zinc-400"
+      />
+    </div>
+  );
+}
+
 /**
  * A plan box. Not started: dashed outline with its name, draggable. Started: only the dashed
  * outline stays (the "ghost"); the sitting is drawn over it in the same column.
@@ -437,11 +456,17 @@ export default function DayCalendar({ tall = false }: { tall?: boolean }) {
   const remaining = useTimer((s) => s.remaining);
   const timerTask = useTimer((s) => s.task);
 
-  const load = useCallback(() =>
-    fetchDayPlan()
+  const [refreshing, setRefreshing] = useState(false);
+  const load = useCallback((fresh = false) =>
+    fetchDayPlan(fresh)
       .then((p) => { setPlan(p); setError(''); setNowMs(Date.now()); })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load the day plan')),
   []);
+  // Refresh button: re-read Google Calendar now instead of the server's 10-minute copy.
+  const refresh = () => {
+    setRefreshing(true);
+    load(true).finally(() => setRefreshing(false));
+  };
 
   useEffect(() => {
     const reload = () => { load(); };
@@ -626,7 +651,9 @@ export default function DayCalendar({ tall = false }: { tall?: boolean }) {
       if (b.status === 'started' || b.status === 'missed') continue;
       const endMs = b.startMs + b.minutes * 60_000;
       const hit = overlapAfter(plan.boxes, b.startMs - 1, endMs, b.id);
+      const clash = plan.events.find((e) => e.startMs < endMs && e.endMs > b.startMs);
       if (hit && hit.startMs > b.startMs) map.set(b.id, `Runs into ${hit.title} at ${clock(hit.startMs, tz)}`);
+      else if (clash) map.set(b.id, `Clashes with ${clash.title} (${clock(clash.startMs, tz)})`);
     }
     let runningWarn: string | null = null;
     if (runningSitting && projectedEndMs) {
@@ -649,6 +676,7 @@ export default function DayCalendar({ tall = false }: { tall?: boolean }) {
     if (!plan) return new Map<string, LayoutSlot>();
     const sittingByKey = new Map(plan.sittings.map((s) => [s.key, s]));
     const items = [
+      ...plan.events.map((e, i) => ({ key: `ev:${i}`, startMs: e.startMs, endMs: e.endMs })),
       ...plan.boxes.map((b) => {
         const s = b.sittingKey ? sittingByKey.get(b.sittingKey) : undefined;
         const ends = [b.startMs + b.minutes * 60_000, s?.endMs ?? 0, (s ? tailFor(s) : null) ?? 0];
@@ -675,14 +703,26 @@ export default function DayCalendar({ tall = false }: { tall?: boolean }) {
           )}
         </div>
         {plan && (
-          <span className="text-xs px-2.5 py-1 rounded-full border border-zinc-800 bg-zinc-900/60">
-            <span className={`font-semibold ${plan.unaccounted.minutes >= 60 ? 'text-rose-400' : 'text-zinc-300'}`}>{formatMinutes(plan.unaccounted.minutes)}</span>
-            <span className="text-zinc-500"> unaccounted</span>
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs px-2.5 py-1 rounded-full border border-zinc-800 bg-zinc-900/60">
+              <span className={`font-semibold ${plan.unaccounted.minutes >= 60 ? 'text-rose-400' : 'text-zinc-300'}`}>{formatMinutes(plan.unaccounted.minutes)}</span>
+              <span className="text-zinc-500"> unaccounted</span>
+            </span>
+            <button
+              type="button"
+              onClick={refresh}
+              disabled={refreshing}
+              className={`${BUTTON} border-zinc-700 text-zinc-300 hover:bg-zinc-800 hover:text-white`}
+              title="Re-read your Google calendars now (otherwise every 10 minutes)"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
+            </button>
+          </div>
         )}
       </div>
 
       {error && <p className="py-3 text-sm text-rose-400">{error}</p>}
+      {plan?.eventsError && <p className="pb-2 text-xs text-rose-400">{plan.eventsError}. Showing the plan without your calendar events.</p>}
       {!plan && !error && <p className="py-6 text-sm text-zinc-500">Loading the day…</p>}
 
       {plan && (
@@ -769,6 +809,10 @@ export default function DayCalendar({ tall = false }: { tall?: boolean }) {
                     </div>
                   );
                 })()}
+
+                {plan.events.map((e, i) => (
+                  <EventBlock key={`ev:${i}`} event={e} slot={slots.get(`ev:${i}`)} plan={plan} />
+                ))}
 
                 {editing?.kind === 'create' && !draft && <NewSlotBlock slot={editing} onGrab={grabSlot} />}
 

@@ -9,8 +9,9 @@ import { getUserTimeZone } from '@/lib/utils/userTimeZone';
 /** Fired on window after any box is created, moved, resized or removed. */
 export const PLAN_CHANGED_EVENT = 'dayly-plan-changed';
 
-export async function fetchDayPlan(): Promise<DayPlanData> {
-  const res = await fetch(`/api/plan/day?tz=${encodeURIComponent(getUserTimeZone())}`, { cache: 'no-store' });
+/** `refresh` re-reads Google Calendar now instead of the server's 10-minute copy. */
+export async function fetchDayPlan(refresh = false): Promise<DayPlanData> {
+  const res = await fetch(`/api/plan/day?tz=${encodeURIComponent(getUserTimeZone())}${refresh ? '&refresh=1' : ''}`, { cache: 'no-store' });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? 'Failed to load the day plan');
   return data as DayPlanData;

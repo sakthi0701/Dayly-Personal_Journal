@@ -1,6 +1,7 @@
 /**
  * lib/plan/day.ts — server-side read of one user day for the Day Plan calendar.
  * Used by GET /api/plan/day (calendar + debug view) and the Jarvis check-ins (checkin.ts).
+ * Includes Google Calendar events when GOOGLE_CALENDAR_ICS_URL is set (lib/plan/googleCalendar.ts).
  * Rules live in lib/plan/shared.ts. Needs supabase/day_plan.sql applied.
  */
 
@@ -10,6 +11,7 @@ import {
   DAY_MINUTES, GAP_REPORT_MIN, matchBoxes, minutesOf, toSittings, unaccountedIntervals,
   type BoxView, type Interval, type PlanBox, type Session, type Sitting,
 } from './shared';
+import { calendarEvents, type CalendarEvent } from './googleCalendar';
 
 /** Same rule as Today's Board: an open block older than this is a stale tab, not a running timer. */
 const RUNNING_WINDOW_MS = 3 * 3_600_000;
@@ -31,6 +33,9 @@ export interface DayPlanData {
   boxes: BoxView[];
   sittings: Sitting[];
   breaks: Interval[];
+  /** Google Calendar events (read-only); empty when GOOGLE_CALENDAR_ICS_URL is not set. */
+  events: CalendarEvent[];
+  eventsError: string | null;
   tray: TrayTask[];
   unaccounted: { minutes: number; gaps: Interval[] };
 }
@@ -53,16 +58,16 @@ export function remainingMinutes(t: Pick<TaskRow, 'estimated_minutes' | 'elapsed
   return Math.max(5, est - (t.elapsed_minutes ?? 0));
 }
 
-/** `day` defaults to the user's current day (04:00-based). */
+/** `day` defaults to the user's current day (04:00-based). `freshCalendar` re-reads Google now. */
 export async function loadDayPlan(
-  timeZone: string, now: Date = new Date(), day: string = todayStr(timeZone, now),
+  timeZone: string, now: Date = new Date(), day: string = todayStr(timeZone, now), freshCalendar = false,
 ): Promise<DayPlanData> {
   const nowMs = now.getTime();
   const startMs = dayStartMs(day, timeZone);
   const start = new Date(startMs).toISOString();
   const end = new Date(dayStartMs(addDays(day, 1), timeZone)).toISOString();
 
-  const [plansRes, blocksRes, breaksRes, tasksRes] = await Promise.all([
+  const [plansRes, blocksRes, breaksRes, tasksRes, calendar] = await Promise.all([
     supabase.from('plan_blocks').select('id, task_id, planned_start, planned_minutes')
       .gte('planned_start', start).lt('planned_start', end),
     supabase.from('time_blocks').select('id, task_id, start_time, end_time, created_at, completed')
@@ -70,6 +75,7 @@ export async function loadDayPlan(
     supabase.from('focus_breaks').select('started_at, ends_at').gte('started_at', start).lt('started_at', end),
     // Small single-user table: read it whole to know titles, parents and which tasks have subtasks.
     supabase.from('tasks').select('id, title, status, due_date, parent_task_id, estimated_minutes, elapsed_minutes'),
+    calendarEvents(startMs, Date.parse(end), freshCalendar),
   ]);
   if (plansRes.error) throw fail('Reading plan boxes', plansRes.error.message);
   if (blocksRes.error) throw fail('Reading sessions', blocksRes.error.message);
@@ -136,9 +142,9 @@ export async function loadDayPlan(
     .sort((a, b) => (a.due_date ? 0 : 1) - (b.due_date ? 0 : 1) || (a.due_date ?? '').localeCompare(b.due_date ?? '') || a.title.localeCompare(b.title))
     .map((t) => ({ id: t.id, title: t.title, parentTitle: parentTitle(t), minutes: remainingMinutes(t), dueDate: t.due_date?.slice(0, 10) ?? null }));
 
-  // Focus and breaks are accounted for; everything else in the waking window is a gap.
-  // (Google Calendar events were left out when porting from the redesign.)
-  const accounted: Interval[] = [...sittings, ...breaks];
+  // Google events (gym, dinner, meetings) are accounted for, so they don't count as unaccounted
+  // time (user-requested). Don't drop calendar.events from this list.
+  const accounted: Interval[] = [...sittings, ...breaks, ...calendar.events];
   const gaps = unaccountedIntervals(startMs, Math.min(nowMs, startMs + DAY_MINUTES * 60_000), accounted);
 
   return {
@@ -149,6 +155,8 @@ export async function loadDayPlan(
     boxes: boxViews,
     sittings,
     breaks,
+    events: calendar.events,
+    eventsError: calendar.error,
     tray,
     unaccounted: { minutes: minutesOf(gaps), gaps: gaps.filter((g) => g.endMs - g.startMs >= GAP_REPORT_MIN * 60_000) },
   };

@@ -15,7 +15,7 @@ All app code lives in `E:\Dayly\dayly`.
 - **`lib/ai/`**: `jarvisMemory.ts` (facts Jarvis learns about the user: remember/forget/list, tagged `source: jarvis`), `groq.ts` (LLM calls: advice, Go Deeper, Telegram replies, audio transcription), `memory.ts` (Mem0 memory store config + `searchMemories`), `memorySources.ts` (maps remembered facts back to dated journal entries).
 - **`lib/telegram-agent/`**: the Telegram/voice "agent": `pipeline.ts` (two-step LLM: small router model picks tools, big model writes the reply), `tools.ts` (tool definitions), `executor.ts` (runs tools against Supabase), `checkin.ts` (builds scheduled check-in messages).
 - **`lib/voice/`**: Gemini Live voice-call support (`liveCall.ts` is the browser audio engine; `prompt.ts` holds two call prompts: check-in and end-of-day journal; `journal.ts` checks today's journal; `constants.ts`, `settings.ts`, `notify.ts`).
-- **Other `lib/`**: `callPause.ts` (break pause for calls/check-ins, stored as a `🎮 Back from break` telegram_reminders row), `gamification.ts` (coins, streak, avatar state), `utils/day.ts` (the one place that decides what day it is for you: your day starts at 04:00), `statsEvents.ts` (tells the sidebar to re-read coins and streak), `habitPenalty.ts` (weekly coin penalties for missed habits), `plan/` (works out the day: boxes, real focus sessions, unaccounted time), `stats/` (execution summaries), `search/journal.ts` (hybrid keyword + memory + semantic search), `embeddings.ts` (Gemini embeddings), `atlas-sync.ts` (mirrors tasks from a separate "Atlas" study app), `remoteTimer.ts` (lets the Telegram bot start the app's timer), `cache.ts` (offline cache, offline entry queue, widget sync), `mobile.ts` (Capacitor helpers), `store/useTimerStore.ts` (timer state), `supabase.ts` (DB client).
+- **Other `lib/`**: `callPause.ts` (break pause for calls/check-ins, stored as a `🎮 Back from break` telegram_reminders row), `gamification.ts` (coins, streak, avatar state), `utils/day.ts` (the one place that decides what day it is for you: your day starts at 04:00), `statsEvents.ts` (tells the sidebar to re-read coins and streak), `habitPenalty.ts` (weekly coin penalties for missed habits), `plan/` (works out the day: boxes, real focus sessions, Google Calendar events, unaccounted time), `stats/` (execution summaries), `search/journal.ts` (hybrid keyword + memory + semantic search), `embeddings.ts` (Gemini embeddings), `atlas-sync.ts` (mirrors tasks from a separate "Atlas" study app), `remoteTimer.ts` (lets the Telegram bot start the app's timer), `cache.ts` (offline cache, offline entry queue, widget sync), `mobile.ts` (Capacitor helpers), `store/useTimerStore.ts` (timer state), `supabase.ts` (DB client).
 - **Android (`android/`)**: Capacitor shell plus Kotlin widgets (Tasks, Goals, Habits, Sun Warrior), a boot receiver, and `WidgetBroadcasterPlugin` for pushing updates from the web app to widgets.
 - **`supabase/`**: SQL scripts you run by hand in the Supabase dashboard (coins, remote timer, cron jobs, Atlas sync, Mem0 user id fix, day plan). **`telegram-lambda/`**: old AWS Lambda reminder jobs, superseded by `cron/tick`; only `register_webhook.py` is still current.
 - **`docs/project-context.md`** (in `E:\Dayly\docs`): hand-written project briefing; partly out of date (see drift notes in chat).
@@ -37,8 +37,8 @@ Timer path: the timer lives in the browser (Zustand + `localStorage`); `timer/st
 - **Browser `localStorage`**: running timer (`dayly_timer_v1`), timezone choice, PIN hash, last check-in time, SWR cache. Survives refresh, not a cleared browser.
 - **Android `CapacitorStorage` SharedPreferences**: widget data; refreshed by the web app or the widget's refresh button.
 - **Local files**: `user_context.md` (personal context fed to the Telegram agent; read from disk at runtime), plus ignored scratch files (`test_audio.raw`, `api_error.json`).
-- **External APIs**: Groq (LLM + Whisper), Google Gemini (embeddings, Mem0 extraction, Live voice calls), Telegram Bot API, Atlas (`ATLAS_URL`, separate app), Vercel (hosting, `dayly7.vercel.app`).
-- **Env vars read by code**: `GROQ_API_KEY`, `GEMINI_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `CRON_SECRET`, `WHATSAPP_BOT_SECRET`, `ATLAS_URL`, `ATLAS_EXPORT_SECRET`, `NEXT_PUBLIC_MASTER_PIN`.
+- **External APIs**: Google Calendar (read-only, private iCal links), Groq (LLM + Whisper), Google Gemini (embeddings, Mem0 extraction, Live voice calls), Telegram Bot API, Atlas (`ATLAS_URL`, separate app), Vercel (hosting, `dayly7.vercel.app`).
+- **Env vars read by code**: `GOOGLE_CALENDAR_ICS_URL` and/or numbered `GOOGLE_CALENDAR_ICS_URL1`, `…2` … (optional; one secret iCal address per calendar; needed both in `.env.local` and Vercel), `GROQ_API_KEY`, `GEMINI_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `CRON_SECRET`, `WHATSAPP_BOT_SECRET`, `ATLAS_URL`, `ATLAS_EXPORT_SECRET`, `NEXT_PUBLIC_MASTER_PIN`.
 
 ### Glossary
 - **Next.js 16 (App Router)**: React framework; pages in `app/`, server endpoints as `route.ts` files.
@@ -54,7 +54,8 @@ Timer path: the timer lives in the browser (Zustand + `localStorage`); `timer/st
 - **Not-to-do**: your library of distractions. It is no longer picked before a session; it appears in the pop-out timer when you tap "Distracted".
 - **The user's day**: 04:00 to 04:00 in your time zone, not midnight to midnight. Work at 1 am counts for the day that is ending.
 - **Streak**: consecutive days that each have 60+ minutes of focus or any journal entry.
-- **Day Plan**: the Today calendar. A **box** is a planned slot for a task (`plan_blocks`); a **sitting** is focus time that really happened (`time_blocks` merged when gaps are 15 min or less); **unaccounted** is waking time (07:00–02:00) with neither focus nor a break.
+- **Day Plan**: the Today calendar. A **box** is a planned slot for a task (`plan_blocks`); a **sitting** is focus time that really happened (`time_blocks` merged when gaps are 15 min or less); **unaccounted** is waking time (07:00–02:00) with no focus, break or Google Calendar event.
+- **iCal / `ical.js`**: the standard calendar feed format, and the library that reads it (including repeating events).
 - **Estimates**: tasks are sized in minutes (`estimated_minutes`, `elapsed_minutes`). The old pomodoro columns remain in the database, unused.
 - **XP vs Coins**: XP is lifetime and drives level; coins are spendable, can be penalized, and buy shop items and streak shields.
 - **Zustand**: tiny state library; holds the timer.
@@ -117,3 +118,11 @@ Timer path: the timer lives in the browser (Zustand + `localStorage`); `timer/st
 - **Input → Process → Output:** `globals.css` declares the app dark (`color-scheme: dark`) with thin grey scrollbars; the coins activity list now scrolls with the dialog.
 - **State & Storage:** Nothing stored.
 - **Key Decisions & Trade-offs:** Fixed globally instead of styling each scroll area; native date and time pickers turn dark too.
+
+### Google Calendar events on Today - 2026-12-08
+- **What & Why:** College, meals, gym and meetings from Google Calendar now show on Today, so they no longer count as unaccounted time. Brought over from the `new-ui` redesign in the old styling.
+- **Input → Process → Output:** `/api/plan/day` fetches each private iCal link → `lib/plan/googleCalendar.ts` expands repeating events and keeps the timed ones for the 04:00 day → they are drawn as grey blocks, subtracted from unaccounted time, and a task box that overlaps one gets a warning.
+- **State & Storage:** Nothing in the database. Each calendar is cached in server memory for 10 minutes (the Refresh button skips it) and lost on restart.
+- **Key Decisions & Trade-offs:**
+  - One-way (read-only): writing to Google would need a sign-in flow, so events are edited in Google Calendar.
+  - All-day events are skipped because they don't block time.
