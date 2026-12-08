@@ -39,11 +39,12 @@ export default function EditEntryPage() {
         }
     }, [entryId, router]);
 
-    const handleUpdate = async (content: string, mood: string | null, imageUrl: string | null) => {
+    const handleUpdate = async (content: string, imageUrl: string | null) => {
         const res = await fetch(`/api/entries/${entryId}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ content, mood, image_url: imageUrl }),
+            // Mood deliberately not sent, so an old entry's saved mood is kept as it is.
+            body: JSON.stringify({ content, image_url: imageUrl }),
         });
 
         if (!res.ok) {
@@ -66,7 +67,6 @@ export default function EditEntryPage() {
         <EntryEditor
             entryId={entryId}
             initialContent={entryData.content}
-            initialMood={entryData.mood}
             initialImageUrl={entryData.image_url}
             onSaveAction={handleUpdate}
         />

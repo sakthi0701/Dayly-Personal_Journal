@@ -12,21 +12,25 @@ import Placeholder from '@tiptap/extension-placeholder'
 import { AiQuestionNode } from '@/app/entries/new/AiQuestionNode'
 
 import VoiceRecorder from '@/components/voice/VoiceRecorder'
-import MoodSelector from '@/components/entries/MoodSelector'
+import TemplatePicker from '@/components/entries/TemplatePicker'
+import { hintForLabel, type JournalTemplate } from '@/lib/journal/templates'
+
+const MAIN_PLACEHOLDER = "What's on your mind today? (Type or Record)"
+
+// Mood is no longer asked for or saved (owner's request: templates replaced the mood picker).
+// The `mood` column and old entries' moods are left untouched; edits simply don't send it.
 import ImageUploader from '@/components/entries/ImageUploader'
 
 interface EntryEditorProps {
     initialContent?: string;
-    initialMood?: string | null;
     initialImageUrl?: string | null;
     entryId?: string; // If provided, it's an edit
-    onSaveAction: (content: string, mood: string | null, imageUrl: string | null) => Promise<void>;
+    onSaveAction: (content: string, imageUrl: string | null) => Promise<void>;
     hasOnboardedProp?: boolean;
 }
 
 export default function EntryEditor({
     initialContent = '',
-    initialMood = null,
     initialImageUrl = null,
     entryId,
     onSaveAction,
@@ -34,7 +38,6 @@ export default function EntryEditor({
 }: EntryEditorProps) {
     const router = useRouter()
     const [content, setContent] = useState(initialContent)
-    const [mood, setMood] = useState<string | null>(initialMood)
     const [imageUrl, setImageUrl] = useState<string | null>(initialImageUrl)
     const [isSaving, setIsSaving] = useState(false)
     const [isGoingDeeper, setIsGoingDeeper] = useState(false)
@@ -50,6 +53,7 @@ export default function EntryEditor({
     const [restoredAt, setRestoredAt] = useState<number | null>(null)
     const [uploaderKey, setUploaderKey] = useState(0) // remounts ImageUploader when a draft swaps its image
     const savedRef = useRef(false)
+    const hasFocusedRef = useRef(false) // has the user placed a cursor yet? decides where templates go
 
     // Sync state if prop changes
     useEffect(() => {
@@ -62,13 +66,27 @@ export default function EntryEditor({
             StarterKit,
             AiQuestionNode,
             Placeholder.configure({
-                placeholder: "What's on your mind today? (Type or Record)",
+                // Template hints are real placeholders: a decoration on the empty paragraph under a
+                // template heading, so they are never part of the document and never get saved.
+                // Don't switch them to typed-in italic text; that text would be saved as if written.
+                showOnlyCurrent: false,
+                placeholder: ({ editor, node, pos }) => {
+                    if (editor.isEmpty) return MAIN_PLACEHOLDER
+                    if (node.type.name !== 'paragraph') return ''
+                    const $pos = editor.state.doc.resolve(pos)
+                    const index = $pos.index()
+                    const prev = index > 0 ? $pos.parent.child(index - 1) : null
+                    return prev?.type.name === 'heading' ? hintForLabel(prev.textContent) ?? '' : ''
+                },
             }),
             CharacterCount,
         ],
         content: initialContent,
         onCreate: () => {
             setEditorReady(true);
+        },
+        onFocus: () => {
+            hasFocusedRef.current = true;
         },
         onUpdate: ({ editor }) => {
             setContent(editor.getHTML());
@@ -121,7 +139,6 @@ export default function EntryEditor({
     // Empty tiptap docs serialize as "<p></p>", so compare against the editor's emptiness too.
     const isDirty = !showSuccess && (
         (content !== initialContent && !(editor?.isEmpty && !initialContent)) ||
-        mood !== initialMood ||
         imageUrl !== initialImageUrl
     )
 
@@ -130,28 +147,28 @@ export default function EntryEditor({
         if (!editorReady || !editor || draftChecked) return
         try {
             const raw = localStorage.getItem(draftKey)
-            const d = raw ? JSON.parse(raw) as { content?: string; mood?: string | null; imageUrl?: string | null; savedAt?: number } : null
-            if (d && (d.content !== initialContent || d.mood !== initialMood || d.imageUrl !== initialImageUrl)) {
+            // Older drafts may still carry a `mood` field; it is ignored now.
+            const d = raw ? JSON.parse(raw) as { content?: string; imageUrl?: string | null; savedAt?: number } : null
+            if (d && (d.content !== initialContent || d.imageUrl !== initialImageUrl)) {
                 if (d.content) { editor.commands.setContent(d.content); setContent(d.content) }
-                if (d.mood !== undefined) setMood(d.mood)
                 if (d.imageUrl !== undefined) { setImageUrl(d.imageUrl); setUploaderKey(k => k + 1) }
                 setRestoredAt(d.savedAt ?? Date.now())
             }
         } catch { /* corrupt or blocked storage: start clean */ }
         setDraftChecked(true)
-    }, [editorReady, editor, draftChecked, draftKey, initialContent, initialMood, initialImageUrl])
+    }, [editorReady, editor, draftChecked, draftKey, initialContent, initialImageUrl])
 
     // Autosave (debounced). Only after the restore check, or the empty first render would wipe the draft.
     useEffect(() => {
         if (!draftChecked || savedRef.current) return
         const id = setTimeout(() => {
             try {
-                if (isDirty) localStorage.setItem(draftKey, JSON.stringify({ content, mood, imageUrl, savedAt: Date.now() }))
+                if (isDirty) localStorage.setItem(draftKey, JSON.stringify({ content, imageUrl, savedAt: Date.now() }))
                 else localStorage.removeItem(draftKey)
             } catch { /* storage full/blocked: the leave prompt still protects the text */ }
         }, 800)
         return () => clearTimeout(id)
-    }, [content, mood, imageUrl, isDirty, draftChecked, draftKey])
+    }, [content, imageUrl, isDirty, draftChecked, draftKey])
 
     // Warn on tab close / refresh with unsaved changes
     useEffect(() => {
@@ -165,7 +182,6 @@ export default function EntryEditor({
         try { localStorage.removeItem(draftKey) } catch { /* ignore */ }
         editor?.commands.setContent(initialContent)
         setContent(initialContent)
-        setMood(initialMood)
         setImageUrl(initialImageUrl)
         setUploaderKey(k => k + 1)
         setRestoredAt(null)
@@ -180,6 +196,34 @@ export default function EntryEditor({
     const handleTranscription = (text: string) => {
         if (!editor) return;
         editor.chain().focus().insertContent(`<p>${text}</p>`).run();
+    };
+
+    // Insert a template below the block the cursor is in (or at the end if the user hasn't
+    // clicked into the editor yet). Never replaces existing text: only an empty paragraph at
+    // that spot is swapped out, so a template on a half-written entry keeps everything above it.
+    const insertTemplate = (template: JournalTemplate) => {
+        if (!editor) return;
+        const { doc, selection } = editor.state;
+        const index = hasFocusedRef.current ? selection.$from.index(0) : doc.childCount - 1;
+        let start = 0;
+        for (let i = 0; i < index; i++) start += doc.child(i).nodeSize;
+        const block = doc.child(index);
+        const end = start + block.nodeSize;
+        const replaceEmpty = block.type.name === 'paragraph' && block.content.size === 0;
+        const from = replaceEmpty ? start : end;
+
+        const nodes = template.sections.flatMap((s) => [
+            { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: s.label }] },
+            { type: 'paragraph' },
+        ]);
+        // Cursor goes inside the first answer paragraph: past the heading (text + 2 tokens), +1 to enter.
+        const firstAnswer = from + template.sections[0].label.length + 2 + 1;
+        editor.chain()
+            .focus()
+            .insertContentAt({ from, to: replaceEmpty ? end : from }, nodes)
+            .setTextSelection(firstAnswer)
+            .scrollIntoView()
+            .run();
     };
 
     const handleGoDeeper = async () => {
@@ -220,7 +264,7 @@ export default function EntryEditor({
         setIsSaving(true)
 
         try {
-            await onSaveAction(content, mood, imageUrl);
+            await onSaveAction(content, imageUrl);
 
             savedRef.current = true
             try { localStorage.removeItem(draftKey) } catch { /* ignore */ }
@@ -279,7 +323,7 @@ export default function EntryEditor({
                     </div>
                 )}
 
-                <MoodSelector selectedMood={mood} onSelect={setMood} />
+                <TemplatePicker onPick={insertTemplate} disabled={!editorReady} />
 
                 <div className="w-full mt-4">
                     <EditorContent editor={editor} />

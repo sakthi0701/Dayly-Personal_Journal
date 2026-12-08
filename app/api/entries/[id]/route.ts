@@ -57,7 +57,9 @@ export async function PATCH(
         // 1. Update the Supabase entries table (content + metadata, embedding updated below)
         const { error: updateError } = await supabase
             .from('entries')
-            .update({ content, mood, image_url })
+            // Only touch mood when a caller sends it. The app editor no longer does (mood picker removed
+            // on purpose), and old entries must keep their mood; don't turn this back into `mood: undefined`/null.
+            .update({ content, image_url, ...(mood !== undefined ? { mood } : {}) })
             .eq('id', id);
 
         if (updateError) {

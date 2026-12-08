@@ -53,3 +53,25 @@ body {
   .Jarvis-motion { animation: none !important; }
 }
 
+
+/* ─── Journal editor: placeholders + template headings (Tiptap / ProseMirror) ───
+   Shows the empty-editor prompt and the journal-template hints under each template heading.
+   They are decorations only, never saved text: don't replace them with typed-in hint lines.
+   (There was no placeholder rule before, so the "What's on your mind" prompt never showed.) */
+.ProseMirror .is-empty[data-placeholder]:not([data-placeholder=""])::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: #71717a; /* zinc-500 */
+  font-style: italic;
+}
+/* No Tailwind typography plugin, so `prose` does nothing: style template headings here, old palette. */
+.ProseMirror h3 {
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #a5b4fc; /* indigo-300 */
+  margin: 1.5em 0 0.35em;
+}
+.ProseMirror > h3:first-child { margin-top: 0; }

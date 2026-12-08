@@ -5,11 +5,12 @@ import EntryEditor from '@/components/entries/EntryEditor'
 import { notifyStatsChanged } from '@/lib/statsEvents'
 
 export default function NewEntryPage() {
-    const handleSave = async (content: string, mood: string | null, imageUrl: string | null) => {
+    const handleSave = async (content: string, imageUrl: string | null) => {
         // 1. Save to Supabase
         const { data, error } = await supabase
             .from('entries')
-            .insert([{ content, mood, image_url: imageUrl }])
+            // No mood: the editor stopped asking for it (owner's request); the column stays null for new entries.
+            .insert([{ content, image_url: imageUrl }])
             .select()
             .single()
 
