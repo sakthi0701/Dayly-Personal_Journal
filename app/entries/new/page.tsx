@@ -2,6 +2,7 @@
 
 import { supabase } from '@/lib/supabase'
 import EntryEditor from '@/components/entries/EntryEditor'
+import { notifyStatsChanged } from '@/lib/statsEvents'
 
 export default function NewEntryPage() {
     const handleSave = async (content: string, mood: string | null, imageUrl: string | null) => {
@@ -28,6 +29,7 @@ export default function NewEntryPage() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ timezone: tz }),
         });
+        notifyStatsChanged(); // sidebar shows the new coins/streak straight away
 
         // 4. If this is the first entry, complete onboarding
         // We let the editor component handle checking onboarded state since we passed it in, but here 

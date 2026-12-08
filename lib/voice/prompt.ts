@@ -158,7 +158,7 @@ ${journal.yesterdayText || '(no entry yesterday)'}`;
 const VOICE_DESCRIPTIONS: Record<string, string> = {
   // Telegram's says "use the user's own words" verbatim — spoken transcripts are too messy for that
   log_journal:
-    "Save an entry to today's journal. `content` must be a clean first-person paragraph written as the user, " +
+    "Save an entry to the journal (today's unless they ask for yesterday's: then pass day \"yesterday\"). `content` must be a clean first-person paragraph written as the user, " +
     'built from what they told you on this call: every fact, name, feeling and decision kept, filler and ' +
     'speech-recognition slips removed, nothing added.',
 };

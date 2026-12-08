@@ -1,6 +1,7 @@
 import { NextResponse, after } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { earnCoins } from '@/lib/gamification';
+import { DEFAULT_TIME_ZONE, dayWindow } from '@/lib/utils/day';
+import { creditStreakForFocus, earnCoins } from '@/lib/gamification';
 import { notifyTelegram } from '@/lib/telegram';
 
 export async function POST(request: Request) {
@@ -154,6 +155,13 @@ export async function POST(request: Request) {
 
     await earnCoins(coinsEarned - coinsDeducted, coinsDeducted > 0 ? 'Focus session (distracted)' : 'Focus session');
 
+    // Streak: a day with 60+ focus minutes counts even without a journal entry (lib/gamification.ts).
+    try {
+      await creditStreakForFocus();
+    } catch (err) {
+      console.error('[timer/complete] streak credit failed:', err);
+    }
+
     // ── Save Session Review ──────────────────────────────────────────────────
     // Fetch task title for the review record
     let taskTitle: string | null = null;
@@ -194,12 +202,8 @@ export async function POST(request: Request) {
     after(async () => {
       try {
         // Count pomodoros completed today
-        const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-        const nowIST = new Date(Date.now() + IST_OFFSET_MS);
-        const midnightIST = new Date(nowIST);
-        midnightIST.setUTCHours(0, 0, 0, 0);
-        const todayStart = new Date(midnightIST.getTime() - IST_OFFSET_MS).toISOString();
-        const todayEnd = new Date(midnightIST.getTime() + 24 * 60 * 60 * 1000 - IST_OFFSET_MS).toISOString();
+        // The user's day runs 04:00 → 04:00 IST (lib/utils/day.ts). Don't go back to midnight.
+        const { start: todayStart, end: todayEnd } = dayWindow(DEFAULT_TIME_ZONE);
 
         const { data: todayBlocks } = await supabase
           .from('time_blocks')

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { summarizeTasks } from '@/lib/stats/tasks';
-import { localDateStr, normalizeTimeZone } from '@/lib/utils/day';
+import { dayWindow, todayStr, normalizeTimeZone } from '@/lib/utils/day';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,13 +19,13 @@ export async function GET(request: Request) {
       supabase
         .from('time_blocks')
         .select('duration, completed')
-        .gte('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
+        .gte('created_at', dayWindow(timeZone).start), // today = the user's 04:00-based day, not the last 24 h
     ]);
 
     const tasks = tasksResult.data ?? [];
     const blocks = timeBlocksResult.data ?? [];
 
-    const summary = summarizeTasks(tasks, localDateStr(new Date(), timeZone));
+    const summary = summarizeTasks(tasks, todayStr(timeZone));
     const inProgressTasks = tasks.filter((t) => t.status === 'in-progress').length;
 
     const totalEstimatedPomodoros = tasks.reduce((s, t) => s + (t.estimated_pomodoros ?? 0), 0);

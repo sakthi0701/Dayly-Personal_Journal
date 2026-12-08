@@ -1,3 +1,5 @@
+import { DEFAULT_TIME_ZONE, dayOf, daysBetween, todayStr } from '@/lib/utils/day';
+
 /**
  * Converts an ISO timestamp to a human-readable relative date string.
  * Uses IST for the "today" boundary so day-breaks are user-aligned.
@@ -9,18 +11,8 @@ export function toRelativeDate(isoString?: string | null): string {
   const parsed = Date.parse(isoString);
   if (isNaN(parsed)) return '';
 
-  const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-  const entryDateIST = new Date(parsed + IST_OFFSET_MS);
-  const nowIST = new Date(Date.now() + IST_OFFSET_MS);
-
-  // Compare calendar dates in IST
-  const entryDay = new Date(entryDateIST);
-  entryDay.setUTCHours(0, 0, 0, 0);
-
-  const todayDay = new Date(nowIST);
-  todayDay.setUTCHours(0, 0, 0, 0);
-
-  const diffDays = Math.round((todayDay.getTime() - entryDay.getTime()) / (1000 * 60 * 60 * 24));
+  // Days are the user's 04:00-based days (lib/utils/day.ts), in IST.
+  const diffDays = daysBetween(dayOf(new Date(parsed), DEFAULT_TIME_ZONE), todayStr(DEFAULT_TIME_ZONE));
 
   if (diffDays < 0) return 'Future';   // edited with a future timestamp
   if (diffDays === 0) return 'Today';

@@ -4,7 +4,7 @@ import { updateUserStatsOnEntry } from '@/lib/gamification';
 export async function POST(req: Request) {
     try {
         const body = await req.json();
-        const timezone = body.timezone || 'UTC';
+        const timezone: string | undefined = body.timezone || undefined;
 
         const result = await updateUserStatsOnEntry(timezone);
 

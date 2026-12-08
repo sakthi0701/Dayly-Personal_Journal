@@ -7,7 +7,8 @@
  */
 
 import { supabase } from '@/lib/supabase';
-import { updateUserStatsOnEntry } from '@/lib/gamification';
+import { DEFAULT_TIME_ZONE, dayWindow, todayStr } from '@/lib/utils/day';
+import { earnCoins, updateUserStatsOnEntry } from '@/lib/gamification';
 import { getUserStats } from '@/lib/gamification';
 import { getRemoteTimer, isLive, elapsedSeconds, startRemoteTimer, endRemoteTimer } from '@/lib/remoteTimer';
 import type { ToolName } from './tools';
@@ -37,7 +38,8 @@ export interface ToolResult {
 
 /** Returns the current IST date string for day-boundary queries */
 export function getISTDateString(): string {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); // YYYY-MM-DD
+  // The user's day starts at 04:00 (lib/utils/day.ts) — a habit logged at 1 am belongs to the day that is ending.
+  return todayStr(DEFAULT_TIME_ZONE); // YYYY-MM-DD
 }
 
 /** Converts a user-provided IST datetime string to a UTC ISO string for storage */
@@ -54,13 +56,9 @@ function istToUtc(istString: string): string {
 }
 
 /** IST window for "today" — returns UTC ISO strings for Supabase range queries */
-export function getTodayISTWindow(): { start: string; end: string } {
-  const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-  const nowIST = new Date(Date.now() + IST_OFFSET_MS);
-  const midnightIST = new Date(nowIST);
-  midnightIST.setUTCHours(0, 0, 0, 0);
-  const start = new Date(midnightIST.getTime() - IST_OFFSET_MS).toISOString();
-  const end = new Date(midnightIST.getTime() + 24 * 60 * 60 * 1000 - IST_OFFSET_MS).toISOString();
+export function getTodayISTWindow(offsetDays = 0): { start: string; end: string } {
+  // 04:00 → 04:00 IST, not midnight: see "The user's day" in lib/utils/day.ts. Do not revert.
+  const { start, end } = dayWindow(DEFAULT_TIME_ZONE, offsetDays);
   return { start, end };
 }
 
@@ -180,6 +178,9 @@ async function execCompleteTask(args: { task_name: string }): Promise<ToolResult
   }
 
   await supabase.from('tasks').update({ status: 'done' }).eq('id', match.id);
+  // Same +20 as finishing the task in the app (PATCH /api/tasks/[id]). Tasks finished through
+  // Jarvis/Telegram/voice used to pay nothing — keep this in step with that route.
+  await earnCoins(20, `Completed task: ${match.title}`);
 
   return {
     matched: true,
@@ -192,7 +193,7 @@ async function execCompleteTask(args: { task_name: string }): Promise<ToolResult
 async function execCompletePressureTask(args: { task_name: string }): Promise<ToolResult['data'] & { summary: string }> {
   const { data: tasks } = await supabase
     .from('pressure_tasks')
-    .select('id, title, priority')
+    .select('id, title, priority, deadline')
     .in('status', ['todo', 'snoozed']);
 
   const match = bestMatch(args.task_name, tasks ?? []);
@@ -202,6 +203,9 @@ async function execCompletePressureTask(args: { task_name: string }): Promise<To
   }
 
   await supabase.from('pressure_tasks').update({ status: 'done' }).eq('id', match.id);
+  // Same payout as PATCH /api/pressure-tasks/[id]: 20 on time, 8 late or without a deadline.
+  const onTime = !!match.deadline && Date.now() <= new Date(match.deadline).getTime();
+  await earnCoins(onTime ? 20 : 8, `${match.deadline ? (onTime ? 'On-time' : 'Late') + ' pressure' : 'Pressure'} task: ${match.title}`);
 
   return {
     matched: true,

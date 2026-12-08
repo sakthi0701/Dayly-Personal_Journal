@@ -3,7 +3,6 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { mem0 } from '@/lib/ai/memory';
 import { generateEmbedding } from '@/lib/embeddings';
-import { updateUserStatsOnEntry } from '@/lib/gamification';
 import { stripHtml } from '@/lib/utils/text';
 
 export async function POST(req: Request) {
@@ -52,8 +51,9 @@ export async function POST(req: Request) {
 
         console.log(`Entry ${entry_id} processed successfully.`);
 
-        // 3. Update Statistics (Streaks/coins)
-        await updateUserStatsOnEntry();
+        // Streak and coins are updated by POST /api/stats/sync, which the new-entry page calls right
+        // after this with the user's time zone. Updating them here as well paid every entry twice
+        // (50 + 10 coins) and counted it twice. Don't add it back.
 
         return NextResponse.json({ success: true });
     } catch (error) {

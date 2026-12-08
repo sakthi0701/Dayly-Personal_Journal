@@ -7,7 +7,6 @@ import StopwatchTimer from '@/components/timer/StopwatchTimer';
 import TimerControls from '@/components/timer/TimerControls';
 import FlipClock from '@/components/timer/FlipClock';
 import WhiteNoise from '@/components/timer/WhiteNoise';
-import NotToDoSelector from '@/components/focus/NotToDoSelector';
 import SessionReviewSheet from '@/components/focus/SessionReviewSheet';
 import { CheckSquare, ChevronDown, Settings2, Flame, AlertTriangle, Coffee } from 'lucide-react';
 
@@ -280,7 +279,6 @@ export default function FocusPage() {
   const abandonTimer = useTimer(state => state.abandonTimer);
   const extendTimer = useTimer(state => state.extendTimer);
   const setTask = useTimer(state => state.setTask);
-  const setNotToDoItems = useTimer(state => state.setNotToDoItems);
   const completeTimer = useTimer(state => state.completeTimer);
   const state = { status, mode, task, notToDoItems, isBreak, elapsed };
   const [strictMode, setStrictMode] = useState(false);
@@ -288,7 +286,6 @@ export default function FocusPage() {
   const [strictFailures, setStrictFailures] = useState(0);
 
   // Phase 13: Not-to-do + review state
-  const [selectedNotToDos, setSelectedNotToDos] = useState<NotToDoItem[]>([]);
   const [showReviewSheet, setShowReviewSheet] = useState(false);
   const [reviewResult, setReviewResult] = useState<{ coinsEarned: number; coinsDeducted: number; cleanSession: boolean; untracked?: boolean } | null>(null);
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
@@ -353,28 +350,17 @@ export default function FocusPage() {
   useEffect(() => {
     if (state.status === 'idle' || state.status === 'running') {
       setStrictFailures(0);
-      setSelectedNotToDos([]);
       setShowReviewSheet(false);
       setReviewResult(null);
     }
   }, [state.status]);
 
-  // Sync selectedNotToDos into timer state (for localStorage persistence)
-  const handleNotToDoChange = (items: NotToDoItem[]) => {
-    setSelectedNotToDos(items);
-    setNotToDoItems(items);
-  };
-
-  // Handle "Start Session" with guard for strict mode
+  // User-requested: not-to-dos are no longer picked before a session. Distractions are logged
+  // when they happen, from the "Distracted" button in the pop-out timer (PiPTimerContent),
+  // which offers the not-to-do library. Don't add the pre-session picker back here.
   const handleStart = () => {
-    if (strictMode && state.mode === 'pomodoro' && selectedNotToDos.length === 0) {
-      setShowStrictWarning(true);
-      setTimeout(() => setShowStrictWarning(false), 3000);
-      return;
-    }
-    startTimer(state.task, strictMode, selectedNotToDos);
+    startTimer(state.task, strictMode);
   };
-  const [showStrictWarning, setShowStrictWarning] = useState(false);
 
   // Handle review submission
   const handleReviewSubmit = async (data: { triggeredDistractions: NotToDoItem[]; completionNote: string }) => {
@@ -410,14 +396,6 @@ export default function FocusPage() {
           coinResult={reviewResult}
           isSubmitting={isSubmittingReview}
         />
-      )}
-
-      {/* Strict warning toast */}
-      {showStrictWarning && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-3 bg-red-950/90 border border-red-700/60 text-red-200 text-sm rounded-xl shadow-xl flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-red-400" />
-          Strict mode requires at least one not-to-do item
-        </div>
       )}
 
       {/* Page header */}
@@ -467,22 +445,6 @@ export default function FocusPage() {
             )}
           </div>
 
-          {/* Not-to-do Selector — only for Pomodoro */}
-          {isPomodoro && (
-            <div>
-              <label className="text-xs font-semibold uppercase tracking-wider text-zinc-600 mb-2 block">
-                🚫 Not-to-dos
-              </label>
-              <NotToDoSelector
-                // While running, show the session's own not-to-dos (store) — the local selection
-                // is cleared on start, and Telegram-started sessions never set it.
-                selected={isRunning ? state.notToDoItems : selectedNotToDos}
-                onChange={handleNotToDoChange}
-                strictMode={strictMode}
-                isRunning={isRunning}
-              />
-            </div>
-          )}
 
           {/* Strict Mode Toggle */}
           <div>

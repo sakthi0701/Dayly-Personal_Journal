@@ -215,6 +215,14 @@ export const AGENT_TOOLS = [
             type: 'string',
             description: 'The exact content to save. Use the user\'s own words.',
           },
+          day: {
+            type: 'string',
+            enum: ['today', 'yesterday'],
+            description:
+              'Which day\'s journal to save into. Default "today". Use "yesterday" ONLY when the user says the entry is ' +
+              'for yesterday ("add this to yesterday\'s journal", "log for yesterday: ..."). ' +
+              'The day runs 4 am to 4 am, so at 1 am "today" is still the day that is ending.',
+          },
         },
         required: ['content'],
       },

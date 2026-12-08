@@ -8,7 +8,7 @@
  * Each claim-worthy number carries its denominator so the model can cite evidence.
  */
 import { supabase } from '@/lib/supabase';
-import { localDateStr } from '@/lib/utils/day';
+import { localDateStr, todayStr } from '@/lib/utils/day';
 import { summarizeTasks, type TaskSummary } from './tasks';
 import { enrichGoal } from './goals';
 
@@ -28,7 +28,7 @@ export interface ExecutionSummary {
 
 export async function buildExecutionSummary(timeZone: string): Promise<ExecutionSummary> {
   const now = new Date();
-  const today = localDateStr(now, timeZone);
+  const today = todayStr(timeZone, now); // the user's 04:00-based day
   const sevenDaysAgoIso = new Date(now.getTime() - 7 * 86_400_000).toISOString();
   const sevenDaysAgoDate = localDateStr(new Date(now.getTime() - 7 * 86_400_000), timeZone);
 

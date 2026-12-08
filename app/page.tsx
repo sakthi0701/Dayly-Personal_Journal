@@ -7,7 +7,7 @@ import {
   ArrowRight, CheckSquare, Circle, AlertCircle,
   Clock, Loader2,
 } from 'lucide-react';
-import { greeting, localDateStr, localHour, toLocalDateStr } from '@/lib/utils/day';
+import { greeting, localHour, toLocalDateStr, todayStr } from '@/lib/utils/day';
 import { getUserTimeZone } from '@/lib/utils/userTimeZone';
 import { daysUntil } from '@/lib/stats/tasks';
 
@@ -51,7 +51,7 @@ function formatDate(): string {
 }
 
 function getTodayStr(): string {
-  return localDateStr(new Date(), getUserTimeZone());
+  return todayStr(getUserTimeZone()); // the user's 04:00-based day, not midnight
 }
 
 function isLoggedToday(logs: { logged_at: string }[]): boolean {

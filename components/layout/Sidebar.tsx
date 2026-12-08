@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import MiniPlayer from '@/components/timer/MiniPlayer';
 import CoinsPanel from '@/components/gamification/CoinsPanel';
+import { STATS_CHANGED_EVENT } from '@/lib/statsEvents';
 
 interface UserStats {
   streak_days: number;
@@ -52,7 +53,20 @@ export default function Sidebar() {
       .catch(() => null);
   };
 
-  useEffect(loadStats, []);
+  // Re-read coins and streak whenever they may have changed: on every page change, when the tab
+  // comes back into view (covers coins earned through Telegram or a call), and right after an
+  // in-app action that earns or spends (STATS_CHANGED_EVENT). It used to load once per page load,
+  // so the balance looked a day late. Don't reduce this back to a single load.
+  useEffect(loadStats, [pathname]);
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') loadStats(); };
+    window.addEventListener(STATS_CHANGED_EVENT, loadStats);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener(STATS_CHANGED_EVENT, loadStats);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   const coins = stats?.coins ?? 0;
   const streak = stats?.streak_days ?? 0;

@@ -12,7 +12,8 @@ import NotToDoLibrary from '@/components/action/NotToDoLibrary';
 import PressurePlan from '@/components/action/PressurePlan';
 import type { Task } from '@/components/tasks/TaskCard';
 import { triggerWidgetDataSync } from '@/lib/cache';
-import { localDateStr } from '@/lib/utils/day';
+import { todayStr } from '@/lib/utils/day';
+import { notifyStatsChanged } from '@/lib/statsEvents';
 import { getUserTimeZone } from '@/lib/utils/userTimeZone';
 import type { TaskSummary } from '@/lib/stats/tasks';
 
@@ -93,7 +94,7 @@ function ActionPageInner() {
       fetch(`/api/stats/user?t=${t}`).then(r => r.json()).catch(() => ({ stats: null })),
     ]).then(([dashStats, goalsData, habitsData, userStats]) => {
       // Local day, not UTC: habit_logs.logged_at is a local YYYY-MM-DD date.
-      const today = localDateStr(new Date(), tz);
+      const today = todayStr(tz);
       const habitsToday = (habitsData.habits ?? []).filter((h: { habit_logs?: { logged_at: string }[] }) =>
         (h.habit_logs ?? []).some((l: { logged_at: string }) => l.logged_at.slice(0, 10) === today)
       ).length;
@@ -132,7 +133,7 @@ function ActionPageInner() {
   const handleUpdate = async (id: string, updates: Partial<Task>) => {
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...updates } : t)));
     try {
-      const today = new Date().toLocaleDateString('en-CA');
+      const today = todayStr(getUserTimeZone()); // the user's 04:00-based day, not the device's midnight
       const res = await fetch(`/api/tasks/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -140,6 +141,7 @@ function ActionPageInner() {
       });
       if (!res.ok) throw new Error('Update failed');
       const data = await res.json();
+      if (updates.status === 'done') notifyStatsChanged(); // +20 coins: refresh the sidebar now
       if (data.spawnedTask) {
         setTasks((prev) => {
           const exists = prev.some((t) => t.id === data.spawnedTask.id);

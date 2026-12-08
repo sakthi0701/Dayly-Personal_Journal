@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { ChevronDown, MoreHorizontal, Plus, Trash2, CheckCircle2, Circle, PlayCircle, Pencil } from 'lucide-react';
 import TagPill from './TagPill';
 import SubtaskList from './SubtaskList';
+import { todayStr, toLocalDateStr } from '@/lib/utils/day';
+import { getUserTimeZone } from '@/lib/utils/userTimeZone';
 
 interface Tag { id: string; name: string; }
 
@@ -95,7 +97,9 @@ export default function TaskCard({ task, onUpdate, onDelete, onAddSubtask, onEdi
     : 'text-zinc-600';
 
   const overdue = task.due_date && task.status !== 'done'
-    && new Date(task.due_date) < new Date();
+    // Compare calendar days in the user's 04:00-based day. `new Date('YYYY-MM-DD')` is UTC midnight,
+    // which made a task due today show as Overdue all day in IST. Don't go back to Date comparison.
+    && toLocalDateStr(task.due_date, getUserTimeZone()) < todayStr(getUserTimeZone());
 
   return (
     <div

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
+import { DEFAULT_TIME_ZONE, dayWindow } from '@/lib/utils/day';
 import { mem0, searchMemories } from '@/lib/ai/memory';
 import { generateEmbedding } from '@/lib/embeddings';
 import { generateGoDeeperQuestion } from '@/lib/ai/groq';
@@ -40,13 +41,9 @@ export async function POST(request: Request) {
     console.log(`[WhatsApp] Received: "${cleanMessage.substring(0, 60)}"`);
 
     // ── 3. Compute today's IST window in UTC ──────────────────────────────────
-    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-    const nowIST = new Date(Date.now() + IST_OFFSET_MS);
-
-    const todayMidnightIST = new Date(nowIST);
-    todayMidnightIST.setUTCHours(0, 0, 0, 0);
-    const todayStartUTC = new Date(todayMidnightIST.getTime() - IST_OFFSET_MS);
-    const tomorrowUTC = new Date(todayMidnightIST.getTime() + 24 * 60 * 60 * 1000 - IST_OFFSET_MS);
+    const window = dayWindow(DEFAULT_TIME_ZONE);
+    const todayStartUTC = new Date(window.start);
+    const tomorrowUTC = new Date(window.end);
 
     // ── 4. Find today's WhatsApp entry (non-HTML plain text) ──────────────────
     const { data: todayEntries } = await supabase

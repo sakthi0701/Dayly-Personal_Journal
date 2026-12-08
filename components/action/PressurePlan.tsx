@@ -19,6 +19,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { notifyStatsChanged } from '@/lib/statsEvents';
 
 interface PressureTask {
   id: string;
@@ -428,6 +429,7 @@ export default function PressurePlan() {
       const data = await res.json();
       // Show coin feedback on completion
       if (status === 'done') {
+        notifyStatsChanged(); // coins earned: refresh the sidebar now
         const deadline = tasks.find((t) => t.id === id)?.deadline;
         if (deadline) {
           const isOnTime = Date.now() <= new Date(deadline).getTime();

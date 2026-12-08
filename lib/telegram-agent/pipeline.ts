@@ -23,6 +23,7 @@ import { listJarvisFacts, formatJarvisFacts } from '@/lib/ai/jarvisMemory';
 import { generateEmbedding } from '@/lib/embeddings';
 import { stripHtml } from '@/lib/utils/text';
 import { toRelativeDate } from '@/lib/utils/date';
+import { DEFAULT_TIME_ZONE, dayWindow } from '@/lib/utils/day';
 import { AGENT_TOOLS, type ToolName } from './tools';
 import { executeTools, buildActiveSnapshot, type ToolCall, type ToolResult } from './executor';
 
@@ -106,6 +107,7 @@ ROUTING RULES:
 • "add task" / "new task" / "remind me to" → add_tasks
 • "urgent" / "deadline" / "pressure task" → add_pressure_tasks
 • "log X" / "journal X" / "note that X" / "save this" (not a habit or task) → log_journal(content: X)
+• "add this to yesterday's journal" / "log for yesterday: X" → log_journal(content: X, day: "yesterday")
 • "today's journal log" / "show my journal" / "what did I write yesterday" → read_journal (NEVER log_journal — asking to see the journal is not an entry)
 • If the last assistant message starts with 📓 (the end-of-day "how did today go" question), the user's reply
   IS their journal → log_journal(content: their reply, first person, their own words). This is the one
@@ -281,23 +283,21 @@ BEFORE YOU ANSWER, re-read this: ${guide}`;
 
 // ── Journal pipeline (with Go Deeper) ─────────────────────────────────────────
 
+export type JournalDay = 'today' | 'yesterday';
+
 /**
- * Append a timestamped line to today's (IST) journal entry, creating the entry if needed.
+ * Append a timestamped line to the journal entry of the user's day (04:00-based, IST — see
+ * lib/utils/day.ts), creating the entry if needed. `day: 'yesterday'` files it under the
+ * previous day (user-requested: Jarvis could not save to yesterday before).
  * Shared by the Telegram agent and Jarvis voice calls — keep it free of Telegram-only work.
  */
-export async function appendToTodayJournal(content: string): Promise<{ entryId: string; fullContent: string }> {
-  const { start, end } = (() => {
-    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-    const nowIST = new Date(Date.now() + IST_OFFSET_MS);
-    const midnightIST = new Date(nowIST);
-    midnightIST.setUTCHours(0, 0, 0, 0);
-    return {
-      start: new Date(midnightIST.getTime() - IST_OFFSET_MS).toISOString(),
-      end: new Date(midnightIST.getTime() + 24 * 60 * 60 * 1000 - IST_OFFSET_MS).toISOString(),
-    };
-  })();
+export async function appendToTodayJournal(content: string, day: JournalDay = 'today'): Promise<{ entryId: string; fullContent: string }> {
+  const forYesterday = day === 'yesterday';
+  const { start, end } = dayWindow(DEFAULT_TIME_ZONE, forYesterday ? -1 : 0);
 
-  const timeIST = new Date().toLocaleTimeString('en-IN', {
+  // Today's lines carry the time they were logged; a line added afterwards says so instead of
+  // carrying a clock time from the wrong day.
+  const timeIST = forYesterday ? 'Added the next day' : new Date().toLocaleTimeString('en-IN', {
     hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata',
   });
 
@@ -329,7 +329,8 @@ export async function appendToTodayJournal(content: string): Promise<{ entryId: 
     fullContent = `${timeIST} · ${content}`;
     const { data: newEntry, error } = await supabase
       .from('entries')
-      .insert({ content: fullContent, created_at: new Date().toISOString() })
+      // A new entry for yesterday is dated 11 pm of that day so every day-based screen files it there.
+      .insert({ content: fullContent, created_at: forYesterday ? new Date(Date.parse(end) - 5 * 3_600_000).toISOString() : new Date().toISOString() })
       .select('id')
       .single();
     if (error) throw new Error(error.message);
@@ -339,8 +340,8 @@ export async function appendToTodayJournal(content: string): Promise<{ entryId: 
   return { entryId, fullContent };
 }
 
-async function processJournal(content: string): Promise<{ entryId: string; goDeeperQuestion: string }> {
-  const { entryId, fullContent } = await appendToTodayJournal(content);
+async function processJournal(content: string, day: JournalDay = 'today'): Promise<{ entryId: string; goDeeperQuestion: string }> {
+  const { entryId, fullContent } = await appendToTodayJournal(content, day);
 
   // Fetch Mem0 context for Go Deeper question
   let datedContext: { content: string; date: string }[] = [];
@@ -477,7 +478,7 @@ export async function runAgentPipeline(
     if (journalCall) {
       try {
         const args = JSON.parse(journalCall.function.arguments);
-        const { entryId, goDeeperQuestion: question } = await processJournal(args.content);
+        const { entryId, goDeeperQuestion: question } = await processJournal(args.content, args.day === 'yesterday' ? 'yesterday' : 'today');
         journalEntryId = entryId;
         goDeeperQuestion = question;
         toolResults.push({
@@ -485,7 +486,7 @@ export async function runAgentPipeline(
           tool_name: 'log_journal',
           success: true,
           data: { entry_id: entryId },
-          summary: `Journal saved: "${String(args.content).slice(0, 80)}..."`,
+          summary: `Journal saved${args.day === 'yesterday' ? " to YESTERDAY's entry" : ''}: "${String(args.content).slice(0, 80)}..."`,
         });
       } catch (err) {
         console.error('[Pipeline] Journal processing failed:', err);

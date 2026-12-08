@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { enrichGoal } from '@/lib/stats/goals';
-import { localDateStr, normalizeTimeZone } from '@/lib/utils/day';
+import { todayStr, normalizeTimeZone } from '@/lib/utils/day';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,8 +17,8 @@ export async function GET(request: Request) {
     if (error) throw error;
 
     const tz = normalizeTimeZone(new URL(request.url).searchParams.get('tz'));
-    const todayStr = localDateStr(new Date(), tz);
-    const enriched = (goals || []).map((g) => enrichGoal(g, todayStr, tz));
+    const today = todayStr(tz);
+    const enriched = (goals || []).map((g) => enrichGoal(g, today, tz));
 
     return NextResponse.json({ goals: enriched });
   } catch (err) {

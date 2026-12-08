@@ -41,6 +41,72 @@ export function toLocalDateStr(value: string, tz: string): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : localDateStr(new Date(value), tz);
 }
 
+// ── The user's day (starts at 04:00, not midnight) ────────────────────────────
+// User-requested: late-night work belongs to the day that is ending. Between 00:00 and 03:59
+// the app must still treat it as "yesterday" (focus totals, tasks due today, streak, habits,
+// journal, Jarvis). Use dayOf/todayStr/dayWindow for anything about "today" or for bucketing
+// activity timestamps into days. Do NOT switch these call sites back to localDateStr or to a
+// midnight window: that brings back "Up late, no focus time yet" at 12:30 am.
+// Plain calendar values (due dates, deadlines) are NOT shifted — keep using toLocalDateStr.
+
+/** Hour (0–23, user's zone) at which a new day starts. */
+export const DAY_START_HOUR = 4;
+const DAY_START_MS = DAY_START_HOUR * 3_600_000;
+const DAY_MS = 86_400_000;
+
+/** The user's day (YYYY-MM-DD) that the moment `date` belongs to; 00:00–03:59 counts as the previous date. */
+export function dayOf(date: Date, tz: string): string {
+  return localDateStr(new Date(date.getTime() - DAY_START_MS), tz);
+}
+
+/** The user's current day (YYYY-MM-DD). */
+export function todayStr(tz: string, now: Date = new Date()): string {
+  return dayOf(now, tz);
+}
+
+/** `day` (YYYY-MM-DD) moved by `days` calendar days. */
+export function addDays(day: string, days: number): string {
+  return new Date(Date.parse(`${day.slice(0, 10)}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Milliseconds `tz` is ahead of UTC at `date` (IST → 19 800 000). */
+function zoneOffsetMs(date: Date, tz: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: 'numeric', minute: 'numeric', second: 'numeric',
+  }).formatToParts(date);
+  const n = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const asUtc = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour') % 24, n('minute'), n('second'));
+  return asUtc - Math.floor(date.getTime() / 1000) * 1000;
+}
+
+/**
+ * UTC ISO range [start, end) of one user day, for timestamp queries.
+ * `offsetDays` 0 = the current day, -1 = yesterday.
+ */
+export function dayWindow(tz: string, offsetDays = 0, now: Date = new Date()): { start: string; end: string; day: string } {
+  const day = addDays(todayStr(tz, now), offsetDays);
+  const startMs = dayStartMs(day, tz);
+  return { start: new Date(startMs).toISOString(), end: new Date(startMs + DAY_MS).toISOString(), day };
+}
+
+/** UTC ms of 04:00 (DAY_START_HOUR) on the user day `day` (YYYY-MM-DD) in `tz`. */
+export function dayStartMs(day: string, tz: string): number {
+  const [y, m, d] = day.slice(0, 10).split('-').map(Number);
+  const wallClockAsUtc = Date.UTC(y, m - 1, d, DAY_START_HOUR);
+  return wallClockAsUtc - zoneOffsetMs(new Date(wallClockAsUtc), tz);
+}
+
+/**
+ * Minutes after the 04:00 day start for a wall-clock "HH:MM" on that user day.
+ * 00:00–03:59 belongs to the end of the day (the next calendar date), so 01:30 → 1290.
+ */
+export function clockToDayMinute(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  const minutes = h * 60 + m - DAY_START_HOUR * 60;
+  return minutes < 0 ? minutes + 24 * 60 : minutes;
+}
+
 /** "Nov 5, 2026" for a YYYY-MM-DD calendar day (no zone shift). */
 export function formatDayLabel(date: string): string {
   return new Date(`${date.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });

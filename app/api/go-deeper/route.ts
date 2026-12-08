@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { searchMemories } from '@/lib/ai/memory';
 import { supabase } from '@/lib/supabase';
+import { DEFAULT_TIME_ZONE, dayWindow } from '@/lib/utils/day';
 import { generateGoDeeperQuestion } from '@/lib/ai/groq';
 import { toRelativeDate } from '@/lib/utils/date';
 import { stripHtml } from '@/lib/utils/text';
@@ -36,11 +37,7 @@ export async function POST(req: Request) {
         // are always included even if mem0 doesn't surface them semantically.
         // Today's entry is already the current draft, so we start from yesterday.
         const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
-        const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-        const nowIST = new Date(Date.now() + IST_OFFSET_MS);
-        const todayMidnightIST = new Date(nowIST);
-        todayMidnightIST.setUTCHours(0, 0, 0, 0);
-        const todayStartUTC = new Date(todayMidnightIST.getTime() - IST_OFFSET_MS);
+        const todayStartUTC = new Date(dayWindow(DEFAULT_TIME_ZONE).start);
 
         let recentEntries: ContextEntry[] = [];
         const { data: rawRecent } = await supabase

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { DAY_START_HOUR } from '@/lib/utils/day';
 import {
   Plus, Flame, Trash2, X, Loader2, TrendingUp, ShieldCheck,
   AlertOctagon, Pencil, Check, CalendarDays,
@@ -36,6 +37,12 @@ const COLORS = Object.keys(COLOR_MAP);
 const safeColor = (c: string | null) => COLOR_MAP[c ?? ''] ?? COLOR_MAP.indigo;
 
 // ─── Date utilities ───────────────────────────────────────────────────────────
+// The user's day starts at 04:00 (lib/utils/day.ts): before 4 am, "today" in this tracker is still
+// the day that is ending, matching where /api/habits/[id]/log files the check-in. Don't use new Date().
+function userNow(): Date {
+  return new Date(Date.now() - DAY_START_HOUR * 3_600_000);
+}
+
 function getLocalDateStr(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -64,7 +71,7 @@ function countWeekCompletions(habit: Habit, weekMonday: Date): number {
 
 /** Current week Mon–Sun dates (7 elements) */
 function getCurrentWeekDays(): Date[] {
-  const monday = getWeekStart(new Date());
+  const monday = getWeekStart(userNow());
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(monday);
     d.setDate(d.getDate() + i);
@@ -79,7 +86,7 @@ function calcWeeklyStreak(habit: Habit, weeklyGoal: number): number {
   let streak = 0;
 
   for (let weeksBack = 1; weeksBack <= 52; weeksBack++) {
-    const refDate = new Date();
+    const refDate = userNow();
     refDate.setDate(refDate.getDate() - weeksBack * 7);
     const monday = getWeekStart(refDate);
 
@@ -112,7 +119,7 @@ function WeeklySummaryCard({ habits }: { habits: Habit[] }) {
   const sunday = weekDays[6];
 
   const fmtShort = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const todayStr = getLocalDateStr(new Date());
+  const todayStr = getLocalDateStr(userNow());
 
   const goodHabits = habits.filter((h) => (h.habit_type ?? 'good') === 'good');
   const totalThisWeek = goodHabits.reduce((acc, h) => acc + countWeekCompletions(h, monday), 0);
@@ -162,7 +169,7 @@ function WeeklySummaryCard({ habits }: { habits: Habit[] }) {
                       {weekDays.map((day, i) => {
                         const ds = getLocalDateStr(day);
                         const isToday = ds === todayStr;
-                        const isFuture = day > new Date();
+                        const isFuture = day > userNow();
                         const log = h.habit_logs.find((l) => getLocalDateStr(new Date(l.logged_at)) === ds);
                         let dotClass = 'bg-zinc-800';
                         if (!isFuture) {
@@ -588,7 +595,7 @@ function HabitCard({
   const isEditing = editingId === habit.id;
   const colors = safeColor(habit.color);
   const weeklyGoal = habit.frequency?.weekly_goal ?? 3;
-  const today = new Date();
+  const today = userNow();
   const todayStr = getLocalDateStr(today);
   const todayLog = habit.habit_logs.find((l) => getLocalDateStr(new Date(l.logged_at)) === todayStr);
 
@@ -705,7 +712,7 @@ function HabitCard({
             {weekDays.map((day, i) => {
               const ds = getLocalDateStr(day);
               const isToday = ds === todayStr;
-              const isFuture = day > new Date();
+              const isFuture = day > userNow();
               const log = habit.habit_logs.find((l) => getLocalDateStr(new Date(l.logged_at)) === ds);
               let dotBg = 'bg-zinc-800';
               if (!isFuture) {

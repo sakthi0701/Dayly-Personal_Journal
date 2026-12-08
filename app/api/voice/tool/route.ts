@@ -25,10 +25,11 @@ export async function POST(request: Request) {
     const content = typeof args?.content === 'string' ? args.content.trim() : '';
     if (!content) return NextResponse.json({ success: false, summary: 'Nothing to save — the journal text was empty.' });
     try {
-      const { entryId } = await appendToTodayJournal(content);
+      const day = args?.day === 'yesterday' ? 'yesterday' : 'today';
+      const { entryId } = await appendToTodayJournal(content, day);
       after(() => processJournalBackground(entryId, content));
       const preview = content.length > 70 ? `${content.slice(0, 70)}…` : content;
-      return NextResponse.json({ success: true, summary: `Saved to today's journal: "${preview}"` });
+      return NextResponse.json({ success: true, summary: `Saved to ${day}'s journal: "${preview}"` });
     } catch (err) {
       console.error('[Voice] Journal save failed:', err);
       return NextResponse.json({ success: false, summary: 'Journal save failed.' });

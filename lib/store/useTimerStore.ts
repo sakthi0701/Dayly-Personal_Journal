@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { syncTimerToWidget } from '../cache';
+import { notifyStatsChanged } from '../statsEvents';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -511,6 +512,7 @@ export const useTimerStore = create<TimerStore>((set, get) => ({
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('dayly-refresh-tasks'));
       }
+      notifyStatsChanged(); // sidebar re-reads coins/streak now, not on the next page load
 
       return result as { coinsEarned: number; coinsDeducted: number; cleanSession: boolean };
     } catch (err) {

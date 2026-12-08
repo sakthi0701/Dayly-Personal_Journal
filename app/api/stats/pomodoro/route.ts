@@ -1,15 +1,13 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { normalizeTimeZone } from '@/lib/utils/day';
+import { dayOf, normalizeTimeZone } from '@/lib/utils/day';
 
 export const dynamic = 'force-dynamic';
 
+// Sessions are bucketed by the user's 04:00-based day (lib/utils/day.ts): a 1 am session counts
+// for the day that is ending. Do not switch back to a midnight calendar date.
 function getDateStr(dateObj: Date, timeZone: string): string {
-  try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(dateObj);
-  } catch {
-    return dateObj.toISOString().slice(0, 10);
-  }
+  return dayOf(dateObj, timeZone);
 }
 
 function getWeekday(dateObj: Date, timeZone: string): number {

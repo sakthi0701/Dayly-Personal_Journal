@@ -47,6 +47,16 @@ export default function PiPTimerContent({ onClose }: PiPTimerContentProps) {
   const logDistraction = useTimer(state => state.logDistraction);
 
   const [showDistractionPicker, setShowDistractionPicker] = useState(false);
+
+  // User-requested: the not-to-do library is picked from HERE (when "Distracted" is tapped), not
+  // before the session on the focus page. Keep this fetch if the picker is restyled.
+  const [library, setLibrary] = useState<{ label: string; emoji: string }[]>([]);
+  useEffect(() => {
+    fetch('/api/not-to-do')
+      .then((r) => r.json())
+      .then((d) => setLibrary((d.items ?? []).map((i: { label: string; emoji: string }) => ({ label: i.label, emoji: i.emoji }))))
+      .catch(() => null); // offline: the defaults below still work
+  }, []);
   const [refocusPrompt, setRefocusPrompt] = useState<string | null>(null);
   const refocusTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -107,13 +117,11 @@ export default function PiPTimerContent({ onClose }: PiPTimerContentProps) {
 
   // ── Quick-tap Distraction Picker Screen ───────────────────────────────────
   if (showDistractionPicker) {
-    // Session not-to-dos first, supplemented by defaults
-    const combinedPresets = [
-      ...(notToDoItems ?? []),
-      ...DEFAULT_DISTRACTIONS.filter(
-        (d) => !(notToDoItems ?? []).some((n) => n.label.toLowerCase() === d.label.toLowerCase())
-      ),
-    ];
+    // The user's not-to-do library first (plus any set by a Telegram-started session), then defaults
+    const combinedPresets: { label: string; emoji: string }[] = [];
+    for (const item of [...library, ...(notToDoItems ?? []), ...DEFAULT_DISTRACTIONS]) {
+      if (!combinedPresets.some((p) => p.label.toLowerCase() === item.label.toLowerCase())) combinedPresets.push(item);
+    }
 
     return (
       <div

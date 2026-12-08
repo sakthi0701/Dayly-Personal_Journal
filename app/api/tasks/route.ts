@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 
+/** One row of an embedded task_tags(tags(id, name)) join. */
+type TagLink = { tags: { id: string; name: string } | null };
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -9,9 +12,12 @@ export async function GET(request: Request) {
 
     // Only join tags when filtering by tag (inner join needed for correct filtering).
     // For the normal list view we skip tag/time_blocks joins for speed.
+    // Subtasks carry their tags too: SubtaskList hands these rows straight to TaskCard, which
+    // reads task.tags. Embedding them without tags crashed the Action page on expand.
+    const subtaskSelect = 'subtasks:tasks!parent_task_id(*, task_tags(tags(id, name)))';
     const selectStr = tagId
-      ? `*, subtasks:tasks!parent_task_id(*), task_tags!inner(tag_id, tags(id, name))`
-      : `*, subtasks:tasks!parent_task_id(*), task_tags(tags(id, name))`;
+      ? `*, ${subtaskSelect}, task_tags!inner(tag_id, tags(id, name))`
+      : `*, ${subtaskSelect}, task_tags(tags(id, name))`;
 
     let query = supabase
       .from('tasks')
@@ -37,8 +43,12 @@ export async function GET(request: Request) {
       }
       return {
         ...task,
-        subtasks: filteredSubtasks,
-        tags: task.task_tags?.map((tt: any) => tt.tags).filter(Boolean) ?? [],
+        subtasks: filteredSubtasks.map((st: { task_tags?: TagLink[] }) => ({
+          ...st,
+          tags: st.task_tags?.map((tt: TagLink) => tt.tags).filter(Boolean) ?? [],
+          task_tags: undefined,
+        })),
+        tags: task.task_tags?.map((tt: TagLink) => tt.tags).filter(Boolean) ?? [],
         task_tags: undefined,
       };
     });

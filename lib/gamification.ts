@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { DEFAULT_TIME_ZONE, addDays, dayOf, dayWindow, daysBetween, normalizeTimeZone, todayStr } from '@/lib/utils/day';
 
 // Use the enum type from DB
 export type AvatarState = 'sun' | 'ice' | 'dormant';
@@ -37,70 +38,97 @@ export async function getUserStats(): Promise<UserStats | null> {
 
     const stats = data as UserStats;
 
-    // Dynamically check if the streak is broken so the UI updates
-    // passively without needing a new entry to trigger a database update.
-    if (stats.last_entry_date && stats.streak_days > 0) {
-        const timezone = stats.user_timezone || 'UTC';
-        const { isBrokenStreak } = calculateStreak(stats.last_entry_date, timezone);
-        if (isBrokenStreak) {
-            stats.streak_days = 0;
-            stats.current_avatar_state = 'ice';
-        }
+    // Show a broken streak as 0 right away, without waiting for the next write.
+    if (stats.streak_days > 0 && !streakStatus(stats, normalizeTimeZone(stats.user_timezone)).alive) {
+        stats.streak_days = 0;
+        stats.current_avatar_state = 'ice';
     }
 
     return stats;
 }
 
-/**
- * Gets the current date as a YYYY-MM-DD string in the specified timezone
- */
-export function getLocalDateString(date: Date, timezone: string): string {
-    try {
-        return new Intl.DateTimeFormat('en-CA', {
-            timeZone: timezone,
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit'
-        }).format(date);
-    } catch (e) {
-        // Fallback to UTC if timezone is invalid
-        console.warn(`Invalid timezone ${timezone}, falling back to UTC`);
-        return date.toISOString().split('T')[0];
-    }
+// ── Streak ────────────────────────────────────────────────────────────────────
+// User-requested rule: a day keeps the streak when it has at least STREAK_FOCUS_MINUTES of
+// focus OR any journal entry (typed, Telegram or voice call). Days are the user's 04:00-based
+// days (lib/utils/day.ts). The last credited day is derived from streak_start_date +
+// streak_days, so focus and journaling can both credit a day without a new DB column.
+// Do not go back to "journal entries only" or to last_entry_date for the streak.
+
+/** Focus minutes in one day that keep the streak alive. */
+export const STREAK_FOCUS_MINUTES = 60;
+
+export function streakStatus(
+    stats: Pick<UserStats, 'streak_days' | 'streak_start_date'>,
+    timezone: string,
+    now: Date = new Date(),
+): { creditedToday: boolean; alive: boolean } {
+    if (!stats.streak_start_date || stats.streak_days <= 0) return { creditedToday: false, alive: false };
+    const lastCreditedDay = addDays(dayOf(new Date(stats.streak_start_date), timezone), stats.streak_days - 1);
+    const gap = daysBetween(lastCreditedDay, todayStr(timezone, now));
+    return { creditedToday: gap <= 0, alive: gap <= 1 };
 }
 
-/**
- * Calculates new streak based on the last entry date and the user's local timezone.
- * @returns { streakDays, isNewStreakDay, isBrokenStreak }
- */
-export function calculateStreak(lastEntryDateIso: string | null, timezone: string) {
-    const now = new Date();
-    const todayStr = getLocalDateString(now, timezone);
+export interface StreakCredit {
+    newStreak: number;
+    /** This call is what credited today. */
+    isNewStreakDay: boolean;
+    /** Today extended a streak that was alive yesterday. */
+    isContinuedStreak: boolean;
+    milestone: number | null;
+}
 
-    if (!lastEntryDateIso) {
-        return { streakDays: 1, isNewStreakDay: true, isBrokenStreak: false };
+async function getOrCreateStats(): Promise<UserStats | null> {
+    const { data } = await supabase.from('user_stats').select('*').limit(1).maybeSingle();
+    if (data) return data as UserStats;
+    const { data: created, error } = await supabase.from('user_stats').insert([{ user_timezone: DEFAULT_TIME_ZONE }]).select().single();
+    if (error || !created) {
+        console.error('Failed to init stats', error);
+        return null;
+    }
+    return created as UserStats;
+}
+
+/** Count today toward the streak (no-op if today is already counted). */
+export async function creditStreakDay(clientTimezone?: string): Promise<StreakCredit | null> {
+    const stats = await getOrCreateStats();
+    if (!stats) return null;
+    const timezone = normalizeTimeZone(clientTimezone ?? stats.user_timezone);
+    const { creditedToday, alive } = streakStatus(stats, timezone);
+    if (creditedToday) {
+        return { newStreak: stats.streak_days, isNewStreakDay: false, isContinuedStreak: false, milestone: null };
     }
 
-    const lastEntryDate = new Date(lastEntryDateIso);
-    const lastEntryStr = getLocalDateString(lastEntryDate, timezone);
+    const nowIso = new Date().toISOString();
+    const newStreak = alive ? stats.streak_days + 1 : 1;
+    const { error } = await supabase
+        .from('user_stats')
+        .update({
+            streak_days: newStreak,
+            longest_streak: Math.max(stats.longest_streak ?? 0, newStreak),
+            streak_start_date: alive ? stats.streak_start_date : nowIso,
+            current_avatar_state: updateAvatarState(newStreak),
+            updated_at: nowIso,
+        })
+        .eq('id', stats.id);
+    if (error) console.error('Streak update error:', error);
 
-    if (todayStr === lastEntryStr) {
-        // Already posted today in their local time
-        return { streakDays: null, isNewStreakDay: false, isBrokenStreak: false }; // streak unchanged
-    }
+    return { newStreak, isNewStreakDay: true, isContinuedStreak: alive, milestone: [3, 7, 30].includes(newStreak) ? newStreak : null };
+}
 
-    // Check if yesterday
-    const yesterday = new Date(now);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = getLocalDateString(yesterday, timezone);
-
-    if (lastEntryStr === yesterdayStr) {
-        // Continued streak
-        return { streakDays: null, isNewStreakDay: true, isBrokenStreak: false }; // We'll increment outside
-    }
-
-    // Broken streak
-    return { streakDays: 1, isNewStreakDay: true, isBrokenStreak: true };
+/** Credit today once its completed focus time reaches STREAK_FOCUS_MINUTES. Call after a session completes. */
+export async function creditStreakForFocus(): Promise<StreakCredit | null> {
+    const stats = await getOrCreateStats();
+    if (!stats) return null;
+    const timezone = normalizeTimeZone(stats.user_timezone);
+    const { start, end } = dayWindow(timezone);
+    const { data: blocks } = await supabase
+        .from('time_blocks')
+        .select('duration')
+        .eq('completed', true)
+        .gte('created_at', start)
+        .lt('created_at', end);
+    const minutes = (blocks ?? []).reduce((sum, b) => sum + (b.duration ?? 0), 0) / 60;
+    return minutes >= STREAK_FOCUS_MINUTES ? creditStreakDay(timezone) : null;
 }
 
 /**
@@ -112,16 +140,12 @@ export function updateAvatarState(streakDays: number): AvatarState {
 }
 
 /**
- * Coins earned for a journal entry.
+ * Coins earned for a journal entry: 50 for the first of the day (+50 when it is also what
+ * extends the streak), 10 for further entries that day.
  */
-export function calculateEntryCoins(isNewStreakDay: boolean, isContinuedStreak: boolean): number {
-    let gained = 50; // Base coins for an entry
-    if (isNewStreakDay && isContinuedStreak) {
-        gained += 50; // Streak bonus
-    } else if (!isNewStreakDay) {
-        gained = 10; // Small reward for multiple entries in a day
-    }
-    return gained;
+export function calculateEntryCoins(isFirstEntryToday: boolean, extendsStreak: boolean): number {
+    if (!isFirstEntryToday) return 10;
+    return extendsStreak ? 100 : 50;
 }
 
 // ── Coins economy ─────────────────────────────────────────────────────────────
@@ -189,73 +213,36 @@ export async function earnCoins(amount: number, reason = 'Earned coins'): Promis
 }
 
 
-export async function updateUserStatsOnEntry(clientTimezone: string = 'UTC') {
-    let stats = await getUserStats();
-    if (!stats) {
-        // MVP: insert if missing
-        const { data, error } = await supabase.from('user_stats').insert([{ user_timezone: clientTimezone }]).select().single();
-        if (error || !data) {
-            console.error("Failed to init stats", error);
-            return;
-        }
-        stats = data as UserStats;
-    }
+export async function updateUserStatsOnEntry(clientTimezone?: string) {
+    const stats = await getOrCreateStats();
+    if (!stats) return;
 
-    // Use requested timezone, or fallback to saved, or UTC
-    const timezone = clientTimezone || stats.user_timezone || 'UTC';
-
-    const { streakDays, isNewStreakDay, isBrokenStreak } = calculateStreak(stats.last_entry_date, timezone);
-
-    let newStreak = stats.streak_days;
-    let newLongest = stats.longest_streak;
-    let newStartDate = stats.streak_start_date;
+    // The zone the client sent, else the saved one. (This used to default to 'UTC' and then
+    // SAVE it, so entries saved without a zone moved the streak onto UTC days. Don't restore that default.)
+    const timezone = normalizeTimeZone(clientTimezone ?? stats.user_timezone);
     const nowIso = new Date().toISOString();
-
-    let isContinuedStreak = false;
-
-    if (isNewStreakDay) {
-        isContinuedStreak = !isBrokenStreak && stats.streak_days > 0;
-
-        if (streakDays !== null) {
-            newStreak = streakDays; // 1 (broken or first)
-            newStartDate = nowIso;
-        } else {
-            newStreak += 1; // Continued
-        }
-
-        if (newStreak > newLongest) {
-            newLongest = newStreak;
-        }
-    }
-
-    const gainedCoins = calculateEntryCoins(isNewStreakDay, isContinuedStreak);
-    const newTotalEntries = stats.total_entries + 1;
-    const newState = updateAvatarState(newStreak);
+    const isFirstEntryToday = !stats.last_entry_date || dayOf(new Date(stats.last_entry_date), timezone) !== todayStr(timezone);
 
     const { error } = await supabase
         .from('user_stats')
         .update({
-            streak_days: newStreak,
-            longest_streak: newLongest,
-            streak_start_date: newStartDate,
-            total_entries: newTotalEntries,
+            total_entries: stats.total_entries + 1,
             last_entry_date: nowIso,
-            user_timezone: timezone,
-            current_avatar_state: newState,
-            updated_at: nowIso
+            ...(clientTimezone ? { user_timezone: timezone } : {}),
+            updated_at: nowIso,
         })
         .eq('id', stats.id);
+    if (error) console.error('Stats update error:', error);
 
-    if (error) {
-        console.error("Stats update error:", error);
-    }
-
-    await earnCoins(gainedCoins, isContinuedStreak ? 'Journal entry (streak day)' : 'Journal entry');
+    const credit = await creditStreakDay(timezone);
+    const extendsStreak = !!credit?.isNewStreakDay && credit.isContinuedStreak;
+    const gainedCoins = calculateEntryCoins(isFirstEntryToday, extendsStreak);
+    await earnCoins(gainedCoins, extendsStreak ? 'Journal entry (streak day)' : 'Journal entry');
 
     return {
         gainedCoins,
-        newStreak,
-        isNewStreakDay,
-        milestone: isNewStreakDay && [3, 7, 30].includes(newStreak) ? newStreak : null
+        newStreak: credit?.newStreak ?? stats.streak_days,
+        isNewStreakDay: credit?.isNewStreakDay ?? false,
+        milestone: credit?.milestone ?? null,
     };
 }
