@@ -165,7 +165,8 @@ export default function CoinsPanel({ onClose, onChange }: { onClose: () => void;
             <div>
               <h3 className="text-sm font-semibold text-white mb-1">Recent activity</h3>
               {data.activity.length === 0 && <p className="text-xs text-zinc-500">Nothing yet.</p>}
-              <div className="divide-y divide-zinc-800/80 max-h-64 overflow-y-auto">
+              {/* No scroll box of its own: the dialog already scrolls (user-requested: one slider, not two). */}
+              <div className="divide-y divide-zinc-800/80">
                 {data.activity.map((a) => (
                   <div key={a.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                     <span className="text-zinc-200 truncate">{a.meta?.shielded ? `🛡️ ${a.reason}` : a.reason}</span>

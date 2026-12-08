@@ -31,6 +31,17 @@ body {
   padding-right: env(safe-area-inset-right);
 }
 
+/* ─── Dark scrollbars (user-requested fix) ───
+   The app is always dark (bg-zinc-950), but without `color-scheme: dark` the browser draws its
+   light white scrollbars and pickers whatever the OS theme. Don't remove. */
+@layer base {
+  :root { color-scheme: dark; }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #3f3f46 transparent; /* zinc-700 thumb, no track */
+  }
+}
+
 /* ─── Check-in dialog animation ─────────────────────────── */
 @keyframes checkin-slide-up {
   from { opacity: 0; transform: translateY(20px) scale(0.97); }
