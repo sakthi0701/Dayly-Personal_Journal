@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { DAY_START_HOUR } from '@/lib/utils/day';
 import {
   Plus, Flame, Trash2, X, Loader2, TrendingUp, ShieldCheck,
-  AlertOctagon, Pencil, Check, CalendarDays,
+  AlertOctagon, Pencil, Check, CalendarDays, SkipForward,
 } from 'lucide-react';
 
 interface HabitLog {
@@ -499,28 +499,45 @@ export default function HabitTracker() {
               <span className="text-xs font-semibold text-emerald-500 uppercase tracking-wider">Build</span>
             </div>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {goodHabits.map((habit) => (
-              <HabitCard
-                key={habit.id}
-                habit={habit}
-                onLog={handleLog}
-                onSkip={handleSkip}
-                onDelete={handleDelete}
-                onEdit={startEdit}
-                onEditSave={handleEdit}
-                editingId={editingId}
-                editName={editName}
-                editColor={editColor}
-                editWeeklyGoal={editWeeklyGoal}
-                editSaving={editSaving}
-                onEditNameChange={setEditName}
-                onEditColorChange={setEditColor}
-                onEditWeeklyGoalChange={setEditWeeklyGoal}
-                onEditCancel={() => setEditingId(null)}
-                logging={logging}
-              />
-            ))}
+          <div className="overflow-hidden rounded-xl border border-zinc-800/60 bg-zinc-900/40">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-zinc-800 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <th scope="col" className="py-2 pl-4 pr-2 font-semibold">Habit</th>
+                  <th scope="col" className="hidden sm:table-cell py-2 px-2 font-semibold w-[11rem]">
+                    <span className="sr-only">This week</span>
+                    <span aria-hidden className="flex gap-1">
+                      {DAY_LABELS.map((d, i) => <span key={i} className="w-5 text-center">{d}</span>)}
+                    </span>
+                  </th>
+                  <th scope="col" className="hidden sm:table-cell py-2 px-2 font-semibold">Today</th>
+                  <th scope="col" className="py-2 pl-2 pr-3 w-[4.5rem]"><span className="sr-only">Edit or delete</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {goodHabits.map((habit) => (
+                  <HabitRow
+                  key={habit.id}
+                    habit={habit}
+                    onLog={handleLog}
+                    onSkip={handleSkip}
+                    onDelete={handleDelete}
+                    onEdit={startEdit}
+                    onEditSave={handleEdit}
+                    editingId={editingId}
+                    editName={editName}
+                    editColor={editColor}
+                    editWeeklyGoal={editWeeklyGoal}
+                    editSaving={editSaving}
+                    onEditNameChange={setEditName}
+                    onEditColorChange={setEditColor}
+                    onEditWeeklyGoalChange={setEditWeeklyGoal}
+                    onEditCancel={() => setEditingId(null)}
+                    logging={logging}
+                  />
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
       )}
@@ -534,29 +551,40 @@ export default function HabitTracker() {
               <span className="text-xs font-semibold text-rose-500 uppercase tracking-wider">Break</span>
             </div>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {badHabits.map((habit) => (
-              <HabitCard
-                key={habit.id}
-                habit={habit}
-                onLog={handleLog}
-                onSkip={handleSkip}
-                onDelete={handleDelete}
-                onEdit={startEdit}
-                onEditSave={handleEdit}
-                editingId={editingId}
-                editName={editName}
-                editColor={editColor}
-                editWeeklyGoal={editWeeklyGoal}
-                editSaving={editSaving}
-                onEditNameChange={setEditName}
-                onEditColorChange={setEditColor}
-                onEditWeeklyGoalChange={setEditWeeklyGoal}
-                onEditCancel={() => setEditingId(null)}
-                logging={logging}
-                isBad
-              />
-            ))}
+          <div className="overflow-hidden rounded-xl border border-zinc-800/60 bg-zinc-900/40">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-zinc-800 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <th scope="col" className="py-2 pl-4 pr-2 font-semibold">Habit</th>
+                  <th scope="col" className="hidden sm:table-cell py-2 px-2 font-semibold">Today</th>
+                  <th scope="col" className="py-2 pl-2 pr-3 w-[4.5rem]"><span className="sr-only">Edit or delete</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {badHabits.map((habit) => (
+                  <HabitRow
+                  key={habit.id}
+                    habit={habit}
+                    onLog={handleLog}
+                    onSkip={handleSkip}
+                    onDelete={handleDelete}
+                    onEdit={startEdit}
+                    onEditSave={handleEdit}
+                    editingId={editingId}
+                    editName={editName}
+                    editColor={editColor}
+                    editWeeklyGoal={editWeeklyGoal}
+                    editSaving={editSaving}
+                    onEditNameChange={setEditName}
+                    onEditColorChange={setEditColor}
+                    onEditWeeklyGoalChange={setEditWeeklyGoal}
+                    onEditCancel={() => setEditingId(null)}
+                    logging={logging}
+                    isBad
+                  />
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
       )}
@@ -564,11 +592,13 @@ export default function HabitTracker() {
   );
 }
 
-/* ─── HabitCard ─────────────────────────────────────────────────────────── */
+/* ─── HabitRow ──────────────────────────────────────────────────────────── */
+// User-requested (ported from the redesign): habits are a table, one row per habit, with this
+// week's seven boxes and today's status as a word or Done / Failed / Skip buttons. Old styling kept.
 
 const DAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
-function HabitCard({
+function HabitRow({
   habit, onLog, onSkip, onDelete, onEdit, onEditSave, editingId,
   editName, editColor, editWeeklyGoal, editSaving,
   onEditNameChange, onEditColorChange, onEditWeeklyGoalChange, onEditCancel,
@@ -603,206 +633,208 @@ function HabitCard({
   const weekMonday = getWeekStart(today);
   const weekDays = getCurrentWeekDays();
   const weekCompletions = countWeekCompletions(habit, weekMonday);
-  const weekPct = Math.min(100, Math.round((weekCompletions / weeklyGoal) * 100));
   const weeklyStreak = calcWeeklyStreak(habit, weeklyGoal);
   const isWeekGoalMet = weekCompletions >= weeklyGoal;
 
   const isLogging = (s: string) => logging === habit.id + s;
+  const spinner = <Loader2 className="w-3.5 h-3.5 animate-spin" />;
+  const BTN = 'inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg border border-zinc-700/60 text-zinc-400 transition-all disabled:opacity-50';
+
+  const weekCount = (
+    <p className={`mt-1 text-[10px] font-semibold ${isWeekGoalMet ? 'text-emerald-400' : 'text-zinc-500'}`}>
+      {weekCompletions}/{weeklyGoal} this week{isWeekGoalMet && ' · ✓ Goal met'}
+    </p>
+  );
+
+  // Today: the logged status as a word, or the log buttons
+  const todayCell = todayLog ? (
+    <span className={`text-xs font-semibold ${
+      todayLog.status === 'success' ? 'text-emerald-400' : todayLog.status === 'failed' ? 'text-rose-400' : 'text-zinc-500'
+    }`}>
+      {todayLog.status === 'success'
+        ? isBad ? '✓ Stayed clean today' : '✓ Done today'
+        : todayLog.status === 'failed'
+        ? isBad ? '✗ Gave in today' : '✗ Failed today'
+        : '→ Skipped today'}
+    </span>
+  ) : isBad ? (
+    <div className="space-y-1">
+      <button
+        type="button"
+        onClick={() => onLog(habit.id, 'failed')}
+        disabled={!!isLogging('failed')}
+        className={`${BTN} border-rose-800/50 bg-rose-950/30 text-rose-400 hover:bg-rose-950/60 hover:border-rose-700`}
+      >
+        {isLogging('failed') ? spinner : <X className="w-3.5 h-3.5" />} Gave in
+      </button>
+      <p className="text-[10px] text-zinc-600">No action = stayed clean ✓</p>
+    </div>
+  ) : (
+    <div className="flex flex-wrap gap-1.5">
+      <button type="button" onClick={() => onLog(habit.id, 'success')} disabled={!!isLogging('success')}
+        className={`${BTN} hover:bg-emerald-600/20 hover:text-emerald-400 hover:border-emerald-700/50`}>
+        {isLogging('success') ? spinner : <Check className="w-3.5 h-3.5" />} Done
+      </button>
+      <button type="button" onClick={() => onLog(habit.id, 'failed')} disabled={!!isLogging('failed')}
+        className={`${BTN} hover:bg-rose-600/20 hover:text-rose-400 hover:border-rose-700/50`}>
+        {isLogging('failed') ? spinner : <X className="w-3.5 h-3.5" />} Failed
+      </button>
+      <button type="button" onClick={() => onSkip(habit.id)} disabled={!!isLogging('skipped')}
+        className={`${BTN} hover:bg-zinc-700/40 hover:text-zinc-200`}>
+        {isLogging('skipped') ? spinner : <SkipForward className="w-3.5 h-3.5" />} Skip
+      </button>
+    </div>
+  );
+
+  const weekCells = (
+    <div className="flex gap-1">
+      {weekDays.map((day, i) => {
+        const ds = getLocalDateStr(day);
+        const isToday = ds === todayStr;
+        const isFuture = day > userNow();
+        const log = habit.habit_logs.find((l) => getLocalDateStr(new Date(l.logged_at)) === ds);
+        let cell = 'bg-zinc-800/80 border-zinc-800';
+        let word = isFuture ? 'not yet' : 'not logged';
+        if (!isFuture) {
+          if (log?.status === 'success') { cell = `${colors.dot} border-transparent`; word = 'done'; }
+          else if (log?.status === 'failed') { cell = 'bg-rose-500/70 border-transparent'; word = 'failed'; }
+          else if (log?.status === 'skipped') { cell = 'bg-transparent border-zinc-600'; word = 'skipped'; }
+        }
+        return (
+          <span
+            key={i}
+            role="img"
+            aria-label={`${DAY_LABELS[i]} ${ds}: ${word}${isToday ? ' (today)' : ''}`}
+            title={`${ds}: ${word}`}
+            className={`block w-5 h-5 rounded-md border ${cell} ${isToday ? 'ring-2 ring-white/30' : ''} transition-colors`}
+          />
+        );
+      })}
+    </div>
+  );
+
+  const colSpan = isBad ? 3 : 4;
 
   return (
-    <div className="group bg-zinc-900/60 border border-zinc-800/60 rounded-xl p-4 hover:border-zinc-700/70 transition-all">
-      {/* Top row */}
-      <div className="flex items-start justify-between gap-2 mb-3">
-        <div className="flex items-start gap-2.5 min-w-0">
-          <div className={`w-2 h-2 rounded-full flex-shrink-0 mt-1.5 ${isBad ? 'bg-rose-500' : colors.dot}`} />
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-white leading-snug truncate">{habit.name}</p>
-            {/* Weekly streak badge */}
-            {weeklyStreak > 0 && !isBad && (
-              <div className="flex items-center gap-1 mt-0.5">
-                <TrendingUp className="w-3 h-3 text-orange-400 flex-shrink-0" />
-                <span className="text-[10px] text-orange-400 font-semibold">🔥 {weeklyStreak}-week streak</span>
-              </div>
-            )}
-            {isBad && weeklyStreak > 0 && (
-              <div className="flex items-center gap-1 mt-0.5">
-                <ShieldCheck className="w-3 h-3 text-emerald-400 flex-shrink-0" />
-                <span className="text-[10px] text-emerald-400 font-semibold">{weeklyStreak}-week clean</span>
-              </div>
-            )}
+    <>
+      <tr className="group border-b border-zinc-800/60 last:border-b-0 align-top hover:bg-zinc-800/20 transition-colors">
+        {/* Habit name + streak; on phones the week and today cells move in here */}
+        <td className="py-3 pl-4 pr-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className={`w-2 h-2 rounded-full flex-shrink-0 ${isBad ? 'bg-rose-500' : colors.dot}`} />
+            <span className="text-sm font-semibold text-white leading-snug break-words min-w-0">{habit.name}</span>
           </div>
-        </div>
-        <div className="flex items-center gap-0.5">
-          <button
-            onClick={() => onEdit(habit)}
-            className="opacity-0 group-hover:opacity-100 p-1 text-zinc-700 hover:text-indigo-400 transition-all"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => onDelete(habit.id)}
-            className="opacity-0 group-hover:opacity-100 p-1 text-zinc-700 hover:text-red-400 transition-all"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
+          {weeklyStreak > 0 && !isBad && (
+            <div className="flex items-center gap-1 mt-0.5 pl-4">
+              <TrendingUp className="w-3 h-3 text-orange-400 flex-shrink-0" />
+              <span className="text-[10px] text-orange-400 font-semibold">🔥 {weeklyStreak}-week streak</span>
+            </div>
+          )}
+          {isBad && weeklyStreak > 0 && (
+            <div className="flex items-center gap-1 mt-0.5 pl-4">
+              <ShieldCheck className="w-3 h-3 text-emerald-400 flex-shrink-0" />
+              <span className="text-[10px] text-emerald-400 font-semibold">{weeklyStreak}-week clean</span>
+            </div>
+          )}
+          <div className="sm:hidden mt-2 pl-4 space-y-2">
+            {!isBad && <div>{weekCells}{weekCount}</div>}
+            {todayCell}
+          </div>
+        </td>
+
+        {!isBad && (
+          <td className="hidden sm:table-cell py-3 px-2">
+            {weekCells}
+            {weekCount}
+          </td>
+        )}
+
+        <td className="hidden sm:table-cell py-3 px-2">{todayCell}</td>
+
+        <td className="py-3 pl-2 pr-3">
+          <div className="flex justify-end gap-0.5">
+            <button
+              type="button"
+              onClick={() => onEdit(habit)}
+              aria-label={`Edit ${habit.name}`}
+              title="Edit"
+              className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-zinc-600 hover:text-indigo-400 transition-all"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(habit.id)}
+              aria-label={`Delete ${habit.name}`}
+              title="Delete"
+              className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-zinc-600 hover:text-red-400 transition-all"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </td>
+      </tr>
 
       {/* Inline edit form */}
       {isEditing && (
-        <div className="mb-3 p-3 bg-zinc-950/70 border border-zinc-700 rounded-lg space-y-2">
-          <input
-            autoFocus
-            value={editName}
-            onChange={(e) => onEditNameChange(e.target.value)}
-            className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-indigo-500"
-          />
-          {!isBad && (
-            <>
-              <div className="flex items-center gap-1.5">
-                {Object.keys(COLOR_MAP).map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => onEditColorChange(c)}
-                    className={`w-4 h-4 rounded-full ${COLOR_MAP[c].dot} transition-all ${
-                      editColor === c ? 'ring-2 ring-white/40 ring-offset-1 ring-offset-zinc-950 scale-125' : 'opacity-60 hover:opacity-100'
-                    }`}
-                  />
-                ))}
+        <tr className="border-b border-zinc-800/60">
+          <td colSpan={colSpan} className="px-4 pb-3">
+            <div className="max-w-xl p-3 bg-zinc-950/70 border border-zinc-700 rounded-lg space-y-2">
+              <input
+                autoFocus
+                value={editName}
+                onChange={(e) => onEditNameChange(e.target.value)}
+                className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-indigo-500"
+              />
+              {!isBad && (
+                <>
+                  <div className="flex items-center gap-1.5">
+                    {Object.keys(COLOR_MAP).map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => onEditColorChange(c)}
+                        className={`w-4 h-4 rounded-full ${COLOR_MAP[c].dot} transition-all ${
+                          editColor === c ? 'ring-2 ring-white/40 ring-offset-1 ring-offset-zinc-950 scale-125' : 'opacity-60 hover:opacity-100'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-zinc-500">Weekly goal:</span>
+                    <div className="flex items-center gap-1.5 bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-0.5">
+                      <button
+                        type="button"
+                        onClick={() => onEditWeeklyGoalChange(Math.max(1, editWeeklyGoal - 1))}
+                        className="w-4 h-4 flex items-center justify-center text-zinc-400 hover:text-white"
+                      >−</button>
+                      <span className="text-sm font-bold text-white w-4 text-center">{editWeeklyGoal}</span>
+                      <button
+                        type="button"
+                        onClick={() => onEditWeeklyGoalChange(Math.min(7, editWeeklyGoal + 1))}
+                        className="w-4 h-4 flex items-center justify-center text-zinc-400 hover:text-white"
+                      >+</button>
+                    </div>
+                    <span className="text-xs text-zinc-600">× / week</span>
+                  </div>
+                </>
+              )}
+              <div className="flex gap-2">
+                <button
+                  onClick={() => onEditSave(habit.id)}
+                  disabled={editSaving || !editName.trim()}
+                  className="flex items-center gap-1 px-3 py-1 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs rounded-lg"
+                >
+                  {editSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />} Save
+                </button>
+                <button onClick={onEditCancel} className="px-3 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 text-xs rounded-lg">
+                  <X className="w-3 h-3" />
+                </button>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-zinc-500">Weekly goal:</span>
-                <div className="flex items-center gap-1.5 bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-0.5">
-                  <button
-                    type="button"
-                    onClick={() => onEditWeeklyGoalChange(Math.max(1, editWeeklyGoal - 1))}
-                    className="w-4 h-4 flex items-center justify-center text-zinc-400 hover:text-white"
-                  >−</button>
-                  <span className="text-sm font-bold text-white w-4 text-center">{editWeeklyGoal}</span>
-                  <button
-                    type="button"
-                    onClick={() => onEditWeeklyGoalChange(Math.min(7, editWeeklyGoal + 1))}
-                    className="w-4 h-4 flex items-center justify-center text-zinc-400 hover:text-white"
-                  >+</button>
-                </div>
-                <span className="text-xs text-zinc-600">× / week</span>
-              </div>
-            </>
-          )}
-          <div className="flex gap-2">
-            <button
-              onClick={() => onEditSave(habit.id)}
-              disabled={editSaving || !editName.trim()}
-              className="flex items-center gap-1 px-3 py-1 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs rounded-lg"
-            >
-              {editSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />} Save
-            </button>
-            <button onClick={onEditCancel} className="px-3 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 text-xs rounded-lg">
-              <X className="w-3 h-3" />
-            </button>
-          </div>
-        </div>
+            </div>
+          </td>
+        </tr>
       )}
-
-      {/* 7-day week view (Mon → Sun) */}
-      {!isBad && (
-        <div className="mb-3">
-          <div className="flex justify-between mb-1">
-            {weekDays.map((day, i) => {
-              const ds = getLocalDateStr(day);
-              const isToday = ds === todayStr;
-              const isFuture = day > userNow();
-              const log = habit.habit_logs.find((l) => getLocalDateStr(new Date(l.logged_at)) === ds);
-              let dotBg = 'bg-zinc-800';
-              if (!isFuture) {
-                if (log?.status === 'success') dotBg = colors.dot;
-                else if (log?.status === 'failed') dotBg = 'bg-rose-500/70';
-                else if (log?.status === 'skipped') dotBg = 'bg-zinc-600';
-              }
-
-              return (
-                <div key={i} className="flex flex-col items-center gap-0.5" title={ds}>
-                  <span className={`text-[9px] font-medium ${isToday ? 'text-white' : 'text-zinc-600'}`}>
-                    {DAY_LABELS[i]}
-                  </span>
-                  <div className={`w-4 h-4 rounded-full ${dotBg} ${isToday ? 'ring-2 ring-white/20' : ''} transition-colors`} />
-                </div>
-              );
-            })}
-          </div>
-          {/* Weekly progress bar */}
-          <div className="h-1 bg-zinc-800 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${isWeekGoalMet ? 'bg-emerald-500' : colors.bar}`}
-              style={{ width: `${weekPct}%` }}
-            />
-          </div>
-          <div className="flex justify-between mt-1">
-            <span className={`text-[10px] font-semibold ${isWeekGoalMet ? 'text-emerald-400' : 'text-zinc-500'}`}>
-              {weekCompletions}/{weeklyGoal} this week
-            </span>
-            {isWeekGoalMet && (
-              <span className="text-[10px] text-emerald-400 font-bold">✓ Goal met!</span>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Action area */}
-      {todayLog ? (
-        <div className={`text-center py-1.5 px-3 rounded-lg border text-xs font-medium ${
-          todayLog.status === 'success'
-            ? isBad
-              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25'
-              : colors.success
-            : todayLog.status === 'failed'
-            ? 'bg-rose-500/15 text-rose-400 border-rose-500/25'
-            : 'bg-zinc-800 text-zinc-500 border-zinc-700'
-        }`}>
-          {todayLog.status === 'success'
-            ? isBad ? '✓ Stayed clean today' : '✓ Done today'
-            : todayLog.status === 'failed'
-            ? isBad ? '✗ Gave in today' : '✗ Failed today'
-            : '→ Skipped today'}
-        </div>
-      ) : isBad ? (
-        <div className="space-y-1.5">
-          <button
-            onClick={() => onLog(habit.id, 'failed')}
-            disabled={!!isLogging('failed')}
-            className="w-full py-1.5 text-sm rounded-lg border border-rose-800/50 bg-rose-950/30 text-rose-400 hover:bg-rose-950/60 hover:border-rose-700 transition-all disabled:opacity-50"
-          >
-            {isLogging('failed') ? <Loader2 className="w-3.5 h-3.5 animate-spin mx-auto" /> : '✗ Gave in'}
-          </button>
-          <p className="text-center text-[10px] text-zinc-700">No action = stayed clean ✓</p>
-        </div>
-      ) : (
-        <div className="flex gap-1.5">
-          {[
-            { s: 'success' as const, label: '✓', title: 'Done',   cls: 'hover:bg-emerald-600/20 hover:text-emerald-400 hover:border-emerald-700/50' },
-            { s: 'failed'  as const, label: '✗', title: 'Failed', cls: 'hover:bg-rose-600/20 hover:text-rose-400 hover:border-rose-700/50' },
-          ].map((btn) => (
-            <button
-              key={btn.s}
-              onClick={() => onLog(habit.id, btn.s)}
-              disabled={!!isLogging(btn.s)}
-              title={btn.title}
-              className={`flex-1 py-1.5 text-sm rounded-lg border border-zinc-700/60 text-zinc-500 transition-all disabled:opacity-50 ${btn.cls}`}
-            >
-              {isLogging(btn.s) ? <Loader2 className="w-3.5 h-3.5 animate-spin mx-auto" /> : btn.label}
-            </button>
-          ))}
-          <button
-            onClick={() => onSkip(habit.id)}
-            disabled={!!isLogging('skipped')}
-            title="Skip"
-            className="flex-1 py-1.5 text-sm rounded-lg border border-zinc-700/60 text-zinc-500 hover:bg-zinc-700/40 hover:text-zinc-300 transition-all disabled:opacity-50"
-          >
-            {isLogging('skipped') ? <Loader2 className="w-3.5 h-3.5 animate-spin mx-auto" /> : '→'}
-          </button>
-        </div>
-      )}
-    </div>
+    </>
   );
 }

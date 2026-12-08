@@ -95,3 +95,9 @@ Timer path: the timer lives in the browser (Zustand + `localStorage`); `timer/st
 - **Key Decisions & Trade-offs:**
   - Images are no longer drawn in the list; an image count appears next to the time instead. The year moved from each entry into the month heading.
   - Months use the calendar date, not the 04:00 day, so a 1 am entry on the 1st sits under the new month.
+
+### Habits as a table with weekly boxes - 2026-12-08
+- **What & Why:** The habit cards on Action → Goals & Habits became two tables (good, bad): one row per habit with this week's seven day boxes, "x/goal this week", and today's status as a word or labelled Done / Failed / Skip buttons. Ported from the `new-ui` redesign in the old zinc/indigo styling; the old icon-only buttons were hard to read.
+- **Input → Process → Output:** `/api/habits` → each habit's `habit_logs` are matched to this week's Mon–Sun days (04:00-based "today") → boxes filled (habit colour = done, rose = failed, outline = skipped, ring = today). Buttons post to `/api/habits/[id]/log` as before.
+- **State & Storage:** No changes; same API and tables.
+- **Key Decisions & Trade-offs:** Kept the old weekly summary card, add form and inline edit form (the edit form opens as an extra table row). On phones the week boxes and buttons move under the habit name instead of adding columns.
