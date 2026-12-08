@@ -1,7 +1,7 @@
 'use client';
 
 import { useTimer } from '@/components/timer/TimerProvider';
-import { Pause, Play, PlusCircle, Coffee, RotateCcw, ExternalLink, Zap, X } from 'lucide-react';
+import { Pause, Play, Plus, Coffee, ExternalLink, Zap, X, Timer, Watch } from 'lucide-react';
 import { useState, useCallback, useEffect, useRef } from 'react';
 
 function fmt(s: number) {
@@ -23,6 +23,13 @@ const DEFAULT_DISTRACTIONS = [
   { label: 'Snack / Break', emoji: '☕' },
 ];
 
+// Layout borrowed from the `new-ui` redesign (user-requested: its pop-out timer was really good),
+// kept in the old zinc/indigo colours and sentence case. Big countdown first; don't shrink it.
+const SCREEN = 'flex flex-col h-screen bg-zinc-950 text-white select-none';
+const FONT = { fontFamily: 'Inter, system-ui, -apple-system, sans-serif' };
+const PRIMARY = 'w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors';
+const SECONDARY = 'w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-sm font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700/50 transition-colors';
+
 /**
  * Compact timer UI rendered inside the Document PiP window via React Portal.
  * Because createPortal keeps it in the React tree, useTimer() context works normally.
@@ -41,7 +48,6 @@ export default function PiPTimerContent({ onClose }: PiPTimerContentProps) {
   const resumeTimer = useTimer(state => state.resumeTimer);
   const abandonTimer = useTimer(state => state.abandonTimer);
   const startTimer = useTimer(state => state.startTimer);
-  const completeTimer = useTimer(state => state.completeTimer);
   const extendTimer = useTimer(state => state.extendTimer);
   const setDuration = useTimer(state => state.setDuration);
   const logDistraction = useTimer(state => state.logDistraction);
@@ -78,7 +84,7 @@ export default function PiPTimerContent({ onClose }: PiPTimerContentProps) {
   const handleSelectDistraction = (item: { label: string; emoji: string }) => {
     logDistraction(item);
     setShowDistractionPicker(false);
-    setRefocusPrompt('Take a breath. Back to focus 🎯');
+    setRefocusPrompt('Take a breath and get back to it.');
 
     if (refocusTimerRef.current) clearTimeout(refocusTimerRef.current);
     refocusTimerRef.current = setTimeout(() => {
@@ -91,79 +97,68 @@ export default function PiPTimerContent({ onClose }: PiPTimerContentProps) {
     extendTimer(1);
   }, [extendTimer]);
 
-  // ── Refocus Encouragement Screen (3-second duration) ──────────────────────
+  // ── Refocus screen (3-second duration) ─────────────────────────────────────
   if (refocusPrompt) {
     return (
-      <div
-        className="flex flex-col items-center justify-center h-screen bg-zinc-950 text-white select-none px-4 text-center cursor-pointer transition-all"
-        style={{ fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}
+      <button
+        type="button"
+        className={`${SCREEN} w-full items-start justify-center px-5 text-left`}
+        style={FONT}
         onClick={() => {
           if (refocusTimerRef.current) clearTimeout(refocusTimerRef.current);
           setRefocusPrompt(null);
         }}
         title="Click anywhere to return to timer"
       >
-        <div className="w-10 h-10 rounded-full bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-xl mb-2.5 shadow-lg shadow-amber-500/10 animate-bounce">
-          🎯
-        </div>
-        <p className="text-sm font-semibold text-white">Distraction Logged</p>
-        <p className="text-xs text-amber-300 font-medium mt-1 mb-2">
-          {refocusPrompt}
-        </p>
-        <p className="text-[10px] text-zinc-500">Tap anywhere to resume timer</p>
-      </div>
+        <span className="text-2xl font-bold leading-tight text-amber-400">Distraction logged</span>
+        <span className="mt-2 text-sm text-zinc-200">{refocusPrompt}</span>
+        <span className="mt-3 text-xs text-zinc-500">Tap anywhere to go back to the timer</span>
+      </button>
     );
   }
 
   // ── Quick-tap Distraction Picker Screen ───────────────────────────────────
   if (showDistractionPicker) {
-    // The user's not-to-do library first (plus any set by a Telegram-started session), then defaults
+    // The user's not-to-do library first (plus any set by a Telegram-started session), then defaults.
+    // All of them are listed (it scrolls): the old grid cut the list off at six.
     const combinedPresets: { label: string; emoji: string }[] = [];
     for (const item of [...library, ...(notToDoItems ?? []), ...DEFAULT_DISTRACTIONS]) {
       if (!combinedPresets.some((p) => p.label.toLowerCase() === item.label.toLowerCase())) combinedPresets.push(item);
     }
 
     return (
-      <div
-        className="flex flex-col h-screen bg-zinc-950 text-white select-none p-3 justify-between"
-        style={{ fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}
-      >
-        <div className="flex items-center justify-between pb-1.5 border-b border-zinc-800/80">
-          <div className="flex items-center gap-1.5">
-            <Zap className="w-3.5 h-3.5 text-amber-400" />
-            <span className="text-xs font-semibold text-zinc-200">What pulled you away?</span>
-          </div>
+      <div className={SCREEN} style={FONT}>
+        <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-zinc-800">
+          <span className="flex items-center gap-1.5 text-sm font-bold">
+            <Zap className="w-4 h-4 text-amber-400" /> Distracted by
+          </span>
           <button
+            type="button"
             onClick={() => setShowDistractionPicker(false)}
-            className="text-[11px] text-zinc-500 hover:text-zinc-300 p-1 rounded hover:bg-zinc-800 transition-colors"
+            aria-label="Close"
+            className="flex items-center justify-center w-7 h-7 rounded-lg text-zinc-500 hover:text-white hover:bg-zinc-800 transition-colors"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Quick-tap preset chips */}
-        <div className="grid grid-cols-2 gap-1.5 my-auto overflow-y-auto max-h-[115px] py-1 scrollbar-none">
-          {combinedPresets.slice(0, 6).map((item) => (
-            <button
-              key={item.label}
-              onClick={() => handleSelectDistraction(item)}
-              className="flex items-center gap-1.5 px-2.5 py-2 bg-zinc-900 hover:bg-amber-500/15 border border-zinc-800 hover:border-amber-500/40 text-zinc-300 hover:text-amber-200 rounded-xl text-xs font-medium transition-all text-left truncate active:scale-95 shadow-sm"
-            >
-              <span className="text-sm shrink-0">{item.emoji}</span>
-              <span className="truncate">{item.label}</span>
-            </button>
+        {/* One tap logs it and goes back to the timer */}
+        <ul className="flex-1 min-h-0 overflow-y-auto divide-y divide-zinc-800/80">
+          {combinedPresets.map((item) => (
+            <li key={item.label}>
+              <button
+                type="button"
+                onClick={() => handleSelectDistraction(item)}
+                className="w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-zinc-200 hover:bg-amber-500/15 hover:text-amber-200 transition-colors"
+              >
+                <span className="shrink-0 w-5 text-center">{item.emoji}</span>
+                <span className="truncate">{item.label}</span>
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
 
-        <div className="pt-1 flex items-center justify-between text-[10px] text-zinc-500">
-          <span>1-tap to log & refocus</span>
-          <button
-            onClick={() => setShowDistractionPicker(false)}
-            className="text-zinc-400 hover:text-white transition-colors"
-          >
-            Cancel
-          </button>
-        </div>
+        <p className="px-3 py-1.5 border-t border-zinc-800 text-xs text-zinc-500">One tap logs it</p>
       </div>
     );
   }
@@ -171,63 +166,51 @@ export default function PiPTimerContent({ onClose }: PiPTimerContentProps) {
   // ── Completed / Break Prompt ──────────────────────────────────────────────
   if (isCompleted) {
     return (
-      <div
-        className="flex flex-col items-center justify-center h-screen bg-zinc-950 text-white select-none px-4 text-center"
-        style={{ fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}
-      >
+      <div className={`${SCREEN} justify-center px-5`} style={FONT}>
         {state.isBreak ? (
           <>
-            <div className="text-4xl mb-2">☕</div>
-            <p className="text-base font-bold text-white">Break Over!</p>
-            <p className="text-xs text-zinc-400 mt-0.5 mb-4">Time to get back into deep work.</p>
-
-            <div className="flex flex-col gap-2 w-full max-w-[220px]">
+            <p className="text-2xl font-bold leading-tight text-emerald-400">Break over</p>
+            <p className="mt-1 mb-4 text-sm text-zinc-400">Time to get back into deep work.</p>
+            <div className="flex flex-col gap-2 w-full">
               <button
+                type="button"
                 onClick={() => {
                   setDuration(25);
                   startTimer(state.task, state.strictMode, []);
                 }}
-                className="w-full flex items-center justify-center gap-1.5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-all shadow"
+                className={PRIMARY}
               >
-                Start Focus (25m)
+                <Play className="w-4 h-4 fill-current" /> Start focus (25 min)
               </button>
-              <button
-                onClick={handleBreakExtend}
-                className="w-full flex items-center justify-center gap-1.5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-medium rounded-xl transition-all"
-              >
-                <PlusCircle className="w-3.5 h-3.5" /> Extend +1 min
-              </button>
-              <button
-                onClick={() => { abandonTimer(); onClose(); }}
-                className="w-full py-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-all"
-              >
-                Dismiss
-              </button>
+              <div className="flex gap-2">
+                <button type="button" onClick={handleBreakExtend} className={SECONDARY}>
+                  <Plus className="w-4 h-4" /> 1 min
+                </button>
+                <button type="button" onClick={() => { abandonTimer(); onClose(); }} className={SECONDARY}>
+                  Dismiss
+                </button>
+              </div>
             </div>
           </>
         ) : (
           <>
-            <div className="text-4xl mb-2">🍅</div>
-            <p className="text-base font-bold text-white">Session Complete!</p>
-            <p className="text-xs text-zinc-400 mt-0.5 mb-4">Review session in main tab to claim coins.</p>
-
-            <div className="flex flex-col gap-2 w-full max-w-[220px]">
+            <p className="text-2xl font-bold leading-tight text-emerald-400">Session complete</p>
+            <p className="mt-1 mb-4 text-sm text-zinc-400">Review it in the main tab to claim coins.</p>
+            <div className="flex flex-col gap-2 w-full">
               <button
+                type="button"
                 onClick={() => {
                   if (window.opener) {
                     window.opener.focus();
                     window.opener.location.href = '/focus';
                   }
                 }}
-                className="w-full flex items-center justify-center gap-1.5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-all shadow"
+                className={PRIMARY}
               >
-                <ExternalLink className="w-3.5 h-3.5" /> Open Review
+                <ExternalLink className="w-4 h-4" /> Open review
               </button>
-              <button
-                onClick={handleBreakExtend}
-                className="w-full flex items-center justify-center gap-1.5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-medium rounded-xl transition-all"
-              >
-                <PlusCircle className="w-3.5 h-3.5" /> Extend +1 min
+              <button type="button" onClick={handleBreakExtend} className={SECONDARY}>
+                <Plus className="w-4 h-4" /> Add 1 minute
               </button>
             </div>
           </>
@@ -237,85 +220,71 @@ export default function PiPTimerContent({ onClose }: PiPTimerContentProps) {
   }
 
   // ── Running / Paused ─────────────────────────────────────────────────────
+  const board = isPaused
+    ? { word: 'Paused', tone: 'text-amber-400', bar: 'bg-amber-500' }
+    : state.isBreak ? { word: 'On break', tone: 'text-emerald-400', bar: 'bg-emerald-500' }
+    : { word: 'Running', tone: 'text-indigo-400', bar: 'bg-indigo-500' };
+  const ModeIcon = state.mode === 'pomodoro' ? (state.isBreak ? Coffee : Timer) : Watch;
+
   return (
-    <div
-      className="flex flex-col h-screen bg-zinc-950 text-white select-none"
-      style={{ fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}
-    >
+    <div className={SCREEN} style={FONT}>
       {/* Progress bar */}
-      <div className="h-1 bg-zinc-800/80 flex-shrink-0">
-        <div
-          className={`h-full transition-all duration-700 ${isPaused ? 'bg-amber-500' : state.isBreak ? 'bg-emerald-500' : 'bg-indigo-500'}`}
-          style={{ width: `${progress * 100}%` }}
-        />
+      <div className="h-2 bg-zinc-800/80 shrink-0" aria-hidden>
+        <div className={`h-full transition-all duration-700 ${board.bar}`} style={{ width: `${progress * 100}%` }} />
       </div>
 
-      {/* Timer display */}
-      <div className="flex-1 flex flex-col items-center justify-center gap-2 px-5">
-        {/* Mode emoji + countdown */}
-        <div className="flex items-center gap-2.5">
-          <span className="text-2xl leading-none">
-            {state.mode === 'pomodoro' ? (state.isBreak ? '☕' : '🍅') : '⏱'}
-          </span>
-          <span className="font-mono text-[52px] font-bold tabular-nums text-white tracking-tight leading-none">
-            {fmt(remaining)}
-          </span>
-        </div>
-
-        {/* Task name */}
+      {/* Status, countdown, task */}
+      <div className="flex-1 flex flex-col justify-center min-h-0 px-4">
+        {/* keyed on the word so it flips in each time the status changes */}
+        <span key={board.word} role="status" className={`pip-flap self-start flex items-center gap-1.5 text-sm font-semibold ${board.tone}`}>
+          <ModeIcon className="w-4 h-4" /> {board.word}
+        </span>
+        <p className={`mt-1 text-[min(26vw,84px)] font-extrabold tabular-nums tracking-tight leading-none ${isPaused ? 'text-zinc-500' : 'text-white'}`}>
+          {fmt(remaining)}
+        </p>
         {state.task && (
-          <p className="text-xs text-zinc-500 truncate max-w-[260px] text-center">
+          <p className="mt-1 text-sm font-semibold text-zinc-300 truncate" title={state.task.title}>
             {state.task.title}
           </p>
         )}
-
-        {/* Status pill */}
-        <div className={`flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest px-2.5 py-1 rounded-full ${isPaused
-            ? 'text-amber-400 bg-amber-500/10 border border-amber-500/20'
-            : state.isBreak
-              ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20'
-              : 'text-indigo-400 bg-indigo-500/10 border border-indigo-500/20'
-          }`}>
-          <span className={`w-1.5 h-1.5 rounded-full ${isPaused ? 'bg-amber-400' : state.isBreak ? 'bg-emerald-400 animate-pulse' : 'bg-indigo-400 animate-pulse'}`} />
-          {isPaused ? 'Paused' : state.isBreak ? 'On Break' : 'Running'}
-        </div>
       </div>
 
       {/* Control bar */}
-      <div className="flex items-center gap-2 px-4 pb-4 flex-shrink-0">
-        {/* Pause / Resume */}
+      <div className="flex items-stretch gap-2 px-4 pb-4 shrink-0">
         <button
+          type="button"
           onClick={isPaused ? resumeTimer : pauseTimer}
-          className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium transition-all ${isPaused
-              ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
-              : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white'
-            }`}
+          aria-label={isPaused ? 'Resume' : 'Pause'}
+          className={`flex-1 flex items-center justify-center py-2.5 rounded-xl transition-colors ${isPaused
+            ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
+            : 'border border-indigo-500/60 text-indigo-300 hover:bg-indigo-600 hover:text-white'}`}
         >
-          {isPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+          {isPaused ? <Play className="w-5 h-5 fill-current" /> : <Pause className="w-5 h-5 fill-current" />}
         </button>
 
         {/* +1 min extend (Pomodoro only) */}
         {state.mode === 'pomodoro' && (
           <button
+            type="button"
             onClick={() => extendTimer(1)}
             title="Extend by 1 minute"
-            className="px-3 py-2.5 rounded-xl text-sm font-medium bg-zinc-800 hover:bg-indigo-600/25 text-zinc-400 hover:text-indigo-300 border border-zinc-700/50 hover:border-indigo-500/30 transition-all"
+            aria-label="Add 1 minute"
+            className="px-3 rounded-xl text-sm font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700/50 transition-colors"
           >
-            +1m
+            +1
           </button>
         )}
 
         {/* Distracted button replacing abandon button */}
         <button
+          type="button"
           onClick={() => setShowDistractionPicker(true)}
           title="I got distracted (Log & Refocus)"
-          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold bg-zinc-800 hover:bg-amber-500/15 text-zinc-300 hover:text-amber-300 border border-zinc-700/50 hover:border-amber-500/30 transition-all active:scale-95"
+          className="flex items-center gap-1.5 px-3 rounded-xl text-sm font-semibold bg-zinc-800 hover:bg-amber-500/15 text-zinc-300 hover:text-amber-300 border border-zinc-700/50 hover:border-amber-500/40 transition-colors"
         >
-          <Zap className="w-3.5 h-3.5 text-amber-400" />
-          <span>Distracted</span>
+          <Zap className="w-4 h-4 text-amber-400" /> Distracted
         </button>
       </div>
     </div>
   );
 }
-

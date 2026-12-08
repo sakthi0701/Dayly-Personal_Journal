@@ -126,3 +126,9 @@ Timer path: the timer lives in the browser (Zustand + `localStorage`); `timer/st
 - **Key Decisions & Trade-offs:**
   - One-way (read-only): writing to Google would need a sign-in flow, so events are edited in Google Calendar.
   - All-day events are skipped because they don't block time.
+
+### Pop-out timer layout from the redesign - 2026-12-08
+- **What & Why:** The pop-out (Picture-in-Picture) timer got the redesign's layout, which was easier to read at a glance: a large countdown, a status line, the task name, and a distraction list showing every item.
+- **Input → Process → Output:** Same timer actions as before; only `PiPTimerContent.tsx` changed how they are drawn, plus a small flip animation in `globals.css`.
+- **State & Storage:** No changes.
+- **Key Decisions & Trade-offs:** Kept the old zinc/indigo colours and sentence case. The distraction picker scrolls instead of cutting off after six.
