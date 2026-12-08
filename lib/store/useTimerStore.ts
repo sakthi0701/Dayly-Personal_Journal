@@ -10,8 +10,8 @@ export type TimerStatus = 'idle' | 'running' | 'paused' | 'completed';
 export interface TimerTask {
   id: string;
   title: string;
-  estimated_pomodoros: number;
-  elapsed_pomodoros: number;
+  estimated_minutes: number;
+  elapsed_minutes: number;
 }
 
 export interface NotToDoItem {
@@ -151,7 +151,7 @@ interface RemoteTimerPayload {
   strict_mode: boolean;
   not_to_do: NotToDoItem[];
   end_reminder_id: string | null;
-  task_pomodoros: { estimated: number; elapsed: number } | null;
+  task_minutes: { estimated: number; elapsed: number } | null;
 }
 
 /** Tell the server an adopted session is over so the bot sees nothing running. */
@@ -350,8 +350,8 @@ export const useTimerStore = create<TimerStore>((set, get) => ({
       task: isBreak ? s.task : (timer.task_title ? {
         id: timer.task_id ?? '',
         title: timer.task_title,
-        estimated_pomodoros: timer.task_pomodoros?.estimated ?? 0,
-        elapsed_pomodoros: timer.task_pomodoros?.elapsed ?? 0,
+        estimated_minutes: timer.task_minutes?.estimated ?? 0,
+        elapsed_minutes: timer.task_minutes?.elapsed ?? 0,
       } : null),
       strictMode: timer.strict_mode,
       lastTick: Date.now(),
@@ -467,10 +467,10 @@ export const useTimerStore = create<TimerStore>((set, get) => ({
 
   completeTimer: async (reviewData) => {
     // BUG-4: Capture all values before set() so the API call uses pre-mutation state.
-    const { blockId, elapsed, task, notToDoItems, mode, duration, loggedDistractions } = get();
+    const { blockId, elapsed, task, notToDoItems, duration, loggedDistractions } = get();
     endLinkedRemoteSession();
 
-    const updatedTask = task ? { ...task, elapsed_pomodoros: task.elapsed_pomodoros + (mode === 'pomodoro' ? 1 : 0) } : null;
+    const updatedTask = task ? { ...task, elapsed_minutes: (task.elapsed_minutes ?? 0) + Math.round(elapsed / 60) } : null;
 
     // Merge any distractions logged during the session (e.g. from PiP)
     const loggedAsNotToDo: NotToDoItem[] = (loggedDistractions ?? []).map((d) => ({

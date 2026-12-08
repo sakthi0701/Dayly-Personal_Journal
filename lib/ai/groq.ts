@@ -82,7 +82,7 @@ BACKGROUND CONTEXT:
 - Journal entries: ${stats?.total_entries ?? 0} | Streak: ${stats?.streak_days ?? 0} days 
 - Today (user's local date): ${executionData?.today ?? 'unknown'}
 - Tasks: ${executionData ? `${executionData.tasks.dueToday} due today, ${executionData.tasks.overdue} overdue, ${executionData.tasks.done} of ${executionData.tasks.total} tasks done overall` : 'no data'}
-- Focus (pomodoros, NOT tasks) over the last 7 days: ${executionData ? `${executionData.pomodorosCompleted7d} completed of ${executionData.pomodorosEstimated7d} estimated` : 'no data'}
+- Focus minutes on tasks (NOT task count) over the last 7 days: ${executionData ? `${executionData.minutesCompleted7d} min worked of ${executionData.minutesEstimated7d} min estimated` : 'no data'}
 - Tasks worked on in the last 7 days that are linked to a goal: ${executionData ? `${executionData.goalLinkedTasks7d} of ${executionData.tasksTouched7d}` : 'no data'}
 - Strict-mode focus sessions failed (last 7 days): ${executionData ? `${executionData.strictFailed} of ${executionData.strictTotal}` : 'no data'}
 - Goals (progress = share of the goal's tasks done): ${executionData?.goalsSummary ?? 'No active goals.'}

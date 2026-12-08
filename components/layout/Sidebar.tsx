@@ -16,6 +16,7 @@ import {
   Settings,
   Coins,
   LineChart,
+  CalendarClock,
 } from 'lucide-react';
 import MiniPlayer from '@/components/timer/MiniPlayer';
 import CoinsPanel from '@/components/gamification/CoinsPanel';
@@ -29,6 +30,7 @@ interface UserStats {
 
 const NAV_ITEMS = [
   { href: '/',        icon: LayoutDashboard, label: 'Overview' },
+  { href: '/today',   icon: CalendarClock,   label: 'Today'    },
   { href: '/action',  icon: Swords,          label: 'Action'   },
   { href: '/focus',   icon: Timer,           label: 'Focus'    },
   { href: '/entries', icon: BookOpen,        label: 'Journal'  },

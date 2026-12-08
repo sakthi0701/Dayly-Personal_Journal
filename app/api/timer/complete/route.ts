@@ -120,18 +120,19 @@ export async function POST(request: Request) {
 
     if (blockError) throw blockError;
 
-    // Increment elapsed_pomodoros on the linked task if mode was pomodoro
+    // Add the session's minutes to the linked task (estimates are in minutes since the
+    // Day Plan change, supabase/day_plan.sql). Pressure-task ids find no row here and are skipped.
     if (task_id) {
       const { data: task } = await supabase
         .from('tasks')
-        .select('elapsed_pomodoros, title')
+        .select('elapsed_minutes')
         .eq('id', task_id)
-        .single();
+        .maybeSingle();
 
       if (task) {
         await supabase
           .from('tasks')
-          .update({ elapsed_pomodoros: (task.elapsed_pomodoros ?? 0) + 1 })
+          .update({ elapsed_minutes: (task.elapsed_minutes ?? 0) + Math.round((duration ?? 0) / 60) })
           .eq('id', task_id);
       }
     }

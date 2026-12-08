@@ -29,7 +29,7 @@ export default function TaskForm({ parentId, initialData, onCreated, onUpdated, 
   const [title,               setTitle]               = useState(initialData?.title ?? '');
   const [notes,               setNotes]               = useState(initialData?.notes ?? '');
   const [priority,            setPriority]            = useState<'high' | 'medium' | 'none'>(initialData?.priority ?? 'none');
-  const [estimatedPomodoros,  setEstimatedPomodoros]  = useState(initialData?.estimated_pomodoros ?? 1);
+  const [estimatedMinutes,    setEstimatedMinutes]    = useState(initialData?.estimated_minutes ?? 25);
   const [dueDate,             setDueDate]             = useState(initialData?.due_date?.slice(0, 10) ?? '');
   const [isRecurring,         setIsRecurring]         = useState(initialData?.is_recurring ?? false);
   const [recurrenceEndDate,   setRecurrenceEndDate]   = useState(initialData?.recurrence_end_date?.slice(0, 10) ?? '');
@@ -135,7 +135,7 @@ export default function TaskForm({ parentId, initialData, onCreated, onUpdated, 
       title: title.trim(),
       notes: notes.trim() || null,
       priority,
-      estimated_pomodoros: estimatedPomodoros,
+      estimated_minutes: estimatedMinutes,
       due_date: finalDueDate,
       is_recurring: isRecurring,
       recurrence_rule: isRecurring ? `days:${[...recurringDays].sort((a, b) => a - b).join(',')}` : null,
@@ -159,7 +159,7 @@ export default function TaskForm({ parentId, initialData, onCreated, onUpdated, 
           title: payload.title,
           notes: payload.notes,
           priority: payload.priority,
-          estimated_pomodoros: payload.estimated_pomodoros,
+          estimated_minutes: payload.estimated_minutes,
           due_date: payload.due_date,
           is_recurring: payload.is_recurring,
           recurrence_end_date: payload.recurrence_end_date,
@@ -245,14 +245,15 @@ export default function TaskForm({ parentId, initialData, onCreated, onUpdated, 
               </div>
 
               <div>
-                <label className="text-xs text-zinc-500 mb-1 block">🍅 Pomodoros</label>
+                <label htmlFor="task-minutes" className="text-xs text-zinc-500 mb-1 block">⏱ Minutes it will take</label>
                 <input
-                  id="task-pomodoros"
+                  id="task-minutes"
                   type="number"
-                  min={1}
-                  max={20}
-                  value={estimatedPomodoros}
-                  onChange={(e) => setEstimatedPomodoros(Number(e.target.value))}
+                  min={5}
+                  max={720}
+                  step={5}
+                  value={estimatedMinutes}
+                  onChange={(e) => setEstimatedMinutes(Number(e.target.value))}
                   onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
                   className="w-full bg-zinc-800 border border-zinc-700/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500/60 transition-all"
                 />

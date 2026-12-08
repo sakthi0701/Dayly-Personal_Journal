@@ -15,8 +15,8 @@ import { enrichGoal } from './goals';
 export interface ExecutionSummary {
   today: string;                 // user's local YYYY-MM-DD
   tasks: TaskSummary;
-  pomodorosEstimated7d: number;  // on tasks touched in the last 7 days
-  pomodorosCompleted7d: number;
+  minutesEstimated7d: number;  // on tasks touched in the last 7 days
+  minutesCompleted7d: number;
   tasksTouched7d: number;
   goalLinkedTasks7d: number;     // of tasksTouched7d, how many are linked to a goal
   strictFailed: number;
@@ -34,7 +34,7 @@ export async function buildExecutionSummary(timeZone: string): Promise<Execution
 
   const [allTasksRes, recentTasksRes, strictRes, goalsRes, habitLogsRes, reviewsRes] = await Promise.all([
     supabase.from('tasks').select('status, due_date, parent_task_id'),
-    supabase.from('tasks').select('estimated_pomodoros, elapsed_pomodoros, goal_id').gte('updated_at', sevenDaysAgoIso),
+    supabase.from('tasks').select('estimated_minutes, elapsed_minutes, goal_id').gte('updated_at', sevenDaysAgoIso),
     supabase.from('time_blocks').select('failed_reason').eq('strict_mode', true).gte('created_at', sevenDaysAgoIso),
     supabase.from('goals').select('title, deadline, total_task_count, completed_task_count').eq('status', 'active'),
     // logged_at is a local calendar date (YYYY-MM-DD)
@@ -85,8 +85,8 @@ export async function buildExecutionSummary(timeZone: string): Promise<Execution
   return {
     today,
     tasks: summarizeTasks(allTasksRes.data ?? [], today),
-    pomodorosEstimated7d: recent.reduce((s, t) => s + (t.estimated_pomodoros ?? 0), 0),
-    pomodorosCompleted7d: recent.reduce((s, t) => s + (t.elapsed_pomodoros ?? 0), 0),
+    minutesEstimated7d: recent.reduce((s, t) => s + (t.estimated_minutes ?? 0), 0),
+    minutesCompleted7d: recent.reduce((s, t) => s + (t.elapsed_minutes ?? 0), 0),
     tasksTouched7d: recent.length,
     goalLinkedTasks7d: recent.filter((t) => t.goal_id).length,
     strictFailed: strict.filter((b) => b.failed_reason).length,

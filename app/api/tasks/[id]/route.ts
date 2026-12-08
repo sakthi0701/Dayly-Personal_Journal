@@ -36,7 +36,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     const allowed = [
       'title', 'notes', 'status', 'priority',
-      'estimated_pomodoros', 'elapsed_pomodoros',
+      'estimated_minutes', 'elapsed_minutes',
       'due_date', 'is_recurring', 'recurrence_rule', 'recurrence_end_date', 'position', 'goal_id',
     ];
 
@@ -52,7 +52,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     // Get existing task to check previous status for goal progress tracking
     const { data: existingTask } = await supabase
       .from('tasks')
-      .select('status, goal_id, is_recurring, recurrence_end_date, due_date, title, priority, estimated_pomodoros, recurrence_rule, notes')
+      .select('status, goal_id, is_recurring, recurrence_end_date, due_date, title, priority, estimated_minutes, recurrence_rule, notes')
       .eq('id', id)
       .single();
 
@@ -203,7 +203,7 @@ export async function PATCH(request: Request, context: RouteContext) {
                 title: existingTask.title.trim(),
                 notes: existingTask.notes ?? null,
                 priority: existingTask.priority ?? 'none',
-                estimated_pomodoros: existingTask.estimated_pomodoros ?? 1,
+                estimated_minutes: existingTask.estimated_minutes ?? 25,
                 due_date: nextDueDateStr,
                 is_recurring: true,
                 recurrence_rule: rule,

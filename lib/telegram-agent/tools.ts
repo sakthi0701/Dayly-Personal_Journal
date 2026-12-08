@@ -442,7 +442,7 @@ export const EDIT_TOOLS = [
           },
           due_date: { type: 'string', description: 'New due date, ISO YYYY-MM-DD.' },
           priority: { type: 'string', enum: ['urgent', 'high', 'medium', 'low', 'none'] },
-          estimated_pomodoros: { type: 'number', description: 'New estimate in 25-minute pomodoros.' },
+          estimated_minutes: { type: 'number', description: 'New time estimate in minutes (e.g. 90 for an hour and a half).' },
         },
         required: ['task_name'],
       },

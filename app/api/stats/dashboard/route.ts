@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const [tasksResult, timeBlocksResult] = await Promise.all([
       supabase
         .from('tasks')
-        .select('status, due_date, parent_task_id, estimated_pomodoros, elapsed_pomodoros')
+        .select('status, due_date, parent_task_id, estimated_minutes')
         .is('parent_task_id', null), // top-level tasks only
 
       supabase
@@ -28,8 +28,8 @@ export async function GET(request: Request) {
     const summary = summarizeTasks(tasks, todayStr(timeZone));
     const inProgressTasks = tasks.filter((t) => t.status === 'in-progress').length;
 
-    const totalEstimatedPomodoros = tasks.reduce((s, t) => s + (t.estimated_pomodoros ?? 0), 0);
-    const estimatedMinutes = totalEstimatedPomodoros * 25;
+    // Estimates are stored in minutes since the Day Plan change (supabase/day_plan.sql).
+    const estimatedMinutes = tasks.reduce((s, t) => s + (t.estimated_minutes ?? 0), 0);
 
     const elapsedSeconds = blocks
       .filter((b) => b.completed)
@@ -44,7 +44,6 @@ export async function GET(request: Request) {
       summary,
       estimatedMinutes,
       elapsedMinutes,
-      totalEstimatedPomodoros,
     });
   } catch (err) {
     console.error('[GET /api/stats/dashboard]', err);

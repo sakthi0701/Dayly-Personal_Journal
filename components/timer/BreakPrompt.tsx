@@ -36,12 +36,12 @@ export default function BreakPrompt({ onStartBreak, onSkipBreak, onExtend }: Bre
             <p className="text-2xl font-bold text-white">{Math.floor((state.duration) / 60)}</p>
             <p className="text-xs text-zinc-500">Minutes focused</p>
           </div>
-          {state.task && state.task.estimated_pomodoros > 0 && (
+          {state.task && state.task.estimated_minutes > 0 && (
             <div className="text-center">
               <p className="text-2xl font-bold text-emerald-400">
-                {state.task.elapsed_pomodoros + 1}/{state.task.estimated_pomodoros}
+                {state.task.elapsed_minutes}/{state.task.estimated_minutes}
               </p>
-              <p className="text-xs text-zinc-500">Pomodoros</p>
+              <p className="text-xs text-zinc-500">Task minutes</p>
             </div>
           )}
           <div className="text-center">

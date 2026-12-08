@@ -15,8 +15,8 @@ export interface Task {
   notes?: string | null;
   status: 'todo' | 'in-progress' | 'done';
   priority: 'high' | 'medium' | 'none';
-  estimated_pomodoros: number;
-  elapsed_pomodoros: number;
+  estimated_minutes: number;
+  elapsed_minutes: number;
   due_date?: string | null;
   parent_task_id?: string | null;
   goal_id?: string | null;
@@ -45,18 +45,13 @@ const PRIORITY_CONFIG = {
   none:   { dot: 'bg-zinc-600',   label: '',        badge: '' },
 };
 
-function PomodoroRow({ total, elapsed }: { total: number; elapsed: number }) {
-  const capped = Math.min(total, 8);
-  const overflow = total > 8 ? total - 8 : 0;
+/** Minutes worked of the estimate (estimates are in minutes since the Day Plan change). */
+function MinutesRow({ estimated, elapsed }: { estimated: number; elapsed: number }) {
+  const over = estimated > 0 && elapsed > estimated;
   return (
-    <div className="flex items-center gap-0.5">
-      {Array.from({ length: capped }).map((_, i) => (
-        <span key={i} className={`text-[11px] ${i < elapsed ? 'opacity-100' : 'opacity-30'}`}>🍅</span>
-      ))}
-      {overflow > 0 && (
-        <span className="text-[10px] text-zinc-500 ml-1">+{overflow}</span>
-      )}
-    </div>
+    <span className={`text-[11px] font-medium ${over ? 'text-amber-400' : 'text-zinc-500'}`} title="Minutes worked of the estimate">
+      ⏱ {elapsed}/{estimated} min
+    </span>
   );
 }
 
@@ -197,7 +192,7 @@ export default function TaskCard({ task, onUpdate, onDelete, onAddSubtask, onEdi
 
           {/* Meta row */}
           <div className="flex items-center flex-wrap gap-x-3 gap-y-1 mt-2">
-            <PomodoroRow total={task.estimated_pomodoros} elapsed={task.elapsed_pomodoros} />
+            <MinutesRow estimated={task.estimated_minutes ?? 0} elapsed={task.elapsed_minutes ?? 0} />
 
             {(task.is_recurring || !!task.recurrence_rule) && (() => {
               const rule = task.recurrence_rule ?? '';

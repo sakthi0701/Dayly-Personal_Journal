@@ -3,7 +3,7 @@
  *
  * Timers started from Telegram (see lib/remoteTimer.ts).
  *
- *   GET                    → { timer: { ...row, elapsed_seconds, task_pomodoros } | null }
+ *   GET                    → { timer: { ...row, elapsed_seconds, task_minutes } | null }
  *                            elapsed is computed server-side so device clock skew can't shift it.
  *   POST { session_id }    → the app finished/abandoned an adopted session; mark it ended
  *                            so the bot knows nothing is running.
@@ -20,14 +20,14 @@ export async function GET() {
     const row = await getRemoteTimer();
     if (!row) return NextResponse.json({ timer: null });
 
-    // Real tasks carry pomodoro counts so the app's break prompt shows "2/4" like normal sessions
-    let taskPomodoros: { estimated: number; elapsed: number } | null = null;
+    // Real tasks carry minute counts so the app's break prompt shows "40 of 75 min" like normal sessions
+    let taskMinutes: { estimated: number; elapsed: number } | null = null;
     if (row.task_id) {
-      const { data } = await supabase.from('tasks').select('estimated_pomodoros, elapsed_pomodoros').eq('id', row.task_id).maybeSingle();
-      if (data) taskPomodoros = { estimated: data.estimated_pomodoros ?? 0, elapsed: data.elapsed_pomodoros ?? 0 };
+      const { data } = await supabase.from('tasks').select('estimated_minutes, elapsed_minutes').eq('id', row.task_id).maybeSingle();
+      if (data) taskMinutes = { estimated: data.estimated_minutes ?? 0, elapsed: data.elapsed_minutes ?? 0 };
     }
 
-    return NextResponse.json({ timer: { ...row, elapsed_seconds: elapsedSeconds(row), task_pomodoros: taskPomodoros } });
+    return NextResponse.json({ timer: { ...row, elapsed_seconds: elapsedSeconds(row), task_minutes: taskMinutes } });
   } catch (err) {
     console.error('[GET /api/timer/remote]', err);
     return NextResponse.json({ error: 'Failed to load remote timer' }, { status: 500 });

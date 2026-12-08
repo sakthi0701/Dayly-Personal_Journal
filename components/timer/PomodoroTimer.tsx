@@ -88,18 +88,11 @@ export default function PomodoroTimer({ onComplete }: PomodoroTimerProps) {
         )}
       </p>
 
-      {/* Pomodoro progress dots */}
-      {state.task && state.mode === 'pomodoro' && !state.isBreak && (
-        <div className="flex items-center gap-1.5">
-          {Array.from({ length: state.task.estimated_pomodoros }).map((_, i) => (
-            <span
-              key={i}
-              className={`text-xs transition-all ${
-                i < state.task!.elapsed_pomodoros ? 'opacity-100' : 'opacity-20'
-              }`}
-            >🍅</span>
-          ))}
-        </div>
+      {/* Task progress in minutes (estimates are in minutes since the Day Plan change) */}
+      {state.task && state.mode === 'pomodoro' && !state.isBreak && state.task.estimated_minutes > 0 && (
+        <p className="text-xs text-zinc-500">
+          {state.task.elapsed_minutes ?? 0} of {state.task.estimated_minutes} min done on this task
+        </p>
       )}
     </div>
   );

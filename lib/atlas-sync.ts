@@ -10,7 +10,8 @@
  *
  * Rules:
  *  - Each Atlas task maps to exactly one Dayly task via the UNIQUE `atlas_task_id`.
- *  - An "untouched" mirror (todo, 0 pomodoros, no goal, no subtasks) follows Atlas: it is
+ *  - An "untouched" mirror (todo, 0 minutes worked, no goal, no subtasks, no box on the day
+ *    calendar) follows Atlas: it is
  *    updated, or deleted when Atlas no longer schedules it today / already completed it.
  *  - Anything you started, finished, linked or split in Dayly is never edited or deleted.
  *  - Nothing is written back to Atlas; log hours there.
@@ -19,7 +20,6 @@
 import { supabase } from '@/lib/supabase';
 
 const DEFAULT_ATLAS_URL = 'https://atlas07.vercel.app';
-const POMODORO_MINUTES = 25;
 const ATLAS_TAG = 'atlas';
 
 interface AtlasTask {
@@ -82,7 +82,7 @@ function fieldsOf(t: AtlasTask, date: string) {
     title: `${t.track} · ${t.title}`,
     notes: notesOf(t),
     priority: priorityOf(t.priority_tier),
-    estimated_pomodoros: Math.max(1, Math.ceil(remaining / POMODORO_MINUTES)),
+    estimated_minutes: Math.max(1, remaining),
     due_date: date,
   };
 }
@@ -99,10 +99,19 @@ export async function syncAtlasToday(): Promise<AtlasSyncResult> {
     .is('parent_task_id', null)
     .is('goal_id', null)
     .eq('status', 'todo')
-    .eq('elapsed_pomodoros', 0);
+    .eq('elapsed_minutes', 0);
   if (mirrorErr) throw new Error(`Reading Atlas mirrors failed (apply supabase/atlas_sync.sql?): ${mirrorErr.message}`);
 
-  const untouched = (mirrors ?? []).filter((m) => !(m.subtasks as unknown[] | null)?.length);
+  // A mirror you placed on the day calendar is yours now (Day Plan): the 07:00 sync must not
+  // rewrite or delete it, or its plan box would vanish (plan_blocks cascade-deletes). Don't drop this check.
+  const mirrorIds = (mirrors ?? []).map((m) => m.id);
+  const { data: planned, error: planErr } = mirrorIds.length
+    ? await supabase.from('plan_blocks').select('task_id').in('task_id', mirrorIds)
+    : { data: [] as { task_id: string }[], error: null };
+  if (planErr) throw new Error(`Reading plan boxes failed (apply supabase/day_plan.sql?): ${planErr.message}`);
+  const plannedIds = new Set((planned ?? []).map((p) => p.task_id));
+
+  const untouched = (mirrors ?? []).filter((m) => !(m.subtasks as unknown[] | null)?.length && !plannedIds.has(m.id));
   const stale = untouched.filter((m) => !open.has(m.atlas_task_id as string));
   const live = untouched.filter((m) => open.has(m.atlas_task_id as string));
 

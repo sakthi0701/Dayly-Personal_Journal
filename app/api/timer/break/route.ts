@@ -6,6 +6,9 @@
  *
  *   POST  { endsAt, taskTitle }      → create, returns { id }
  *   PATCH { id, endsAt | null }      → reschedule (pause/resume/extend) or cancel (null)
+ *
+ * Each break is also logged in focus_breaks (keyed by the reminder id) so the Day Plan does not
+ * count breaks as unaccounted time. Logging failures never block the alert.
  */
 
 import { NextResponse } from 'next/server';
@@ -24,6 +27,9 @@ export async function POST(request: Request) {
       .single();
     if (error) throw error;
 
+    const { error: logErr } = await supabase.from('focus_breaks').insert({ reminder_id: String(data.id), ends_at: endsAt });
+    if (logErr) console.warn('[POST /api/timer/break] break not logged', logErr.message);
+
     return NextResponse.json({ id: data.id }, { status: 201 });
   } catch (err) {
     console.error('[POST /api/timer/break]', err);
@@ -39,6 +45,11 @@ export async function PATCH(request: Request) {
     const update = endsAt ? { remind_at: endsAt, is_active: true } : { is_active: false };
     const { error } = await supabase.from('telegram_reminders').update(update).eq('id', id);
     if (error) throw error;
+
+    // Resumed/extended → the break now ends later; ended early or paused → it ended now.
+    const { error: logErr } = await supabase.from('focus_breaks')
+      .update({ ends_at: endsAt ?? new Date().toISOString() }).eq('reminder_id', String(id));
+    if (logErr) console.warn('[PATCH /api/timer/break] break log not updated', logErr.message);
 
     return NextResponse.json({ id });
   } catch (err) {

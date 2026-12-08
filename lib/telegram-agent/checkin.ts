@@ -70,7 +70,7 @@ export async function buildAccountabilityContext(): Promise<AccountabilityContex
       supabase.from('pressure_tasks').select('title, priority, deadline, estimated_minutes, status')
         .in('status', ['todo', 'snoozed']).order('priority', { ascending: true }).limit(10),
       supabase.from('pressure_tasks').select('title').eq('status', 'done').gte('completed_at', start).lt('completed_at', end),
-      supabase.from('tasks').select('title, priority, due_date, status, estimated_pomodoros, elapsed_pomodoros')
+      supabase.from('tasks').select('title, priority, due_date, status, estimated_minutes, elapsed_minutes')
         .in('status', ['todo', 'in-progress']).is('parent_task_id', null).limit(25),
       supabase.from('tasks').select('title').eq('status', 'done').is('parent_task_id', null).gte('updated_at', start).lt('updated_at', end),
       supabase.from('goals').select('title, deadline, total_task_count, completed_task_count').neq('status', 'completed').limit(5),
@@ -103,7 +103,7 @@ export async function buildAccountabilityContext(): Promise<AccountabilityContex
   lines.push('', 'TASKS DUE TODAY / OVERDUE:');
   if (dated.length === 0) lines.push('- none');
   for (const t of dated) {
-    const pomo = t.estimated_pomodoros ? `, ${t.elapsed_pomodoros ?? 0}/${t.estimated_pomodoros} pomodoros` : '';
+    const pomo = t.estimated_minutes ? `, ${t.elapsed_minutes ?? 0} of ${t.estimated_minutes} min done` : '';
     lines.push(`- "${t.title}" — ${describeDeadline(t.due_date, today, now)}, ${t.status}${pomo}`);
   }
   if (undated.length) {

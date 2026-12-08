@@ -165,7 +165,7 @@ async function execLogHabit(args: { habit_name: string; status: 'success' | 'fai
 async function execCompleteTask(args: { task_name: string }): Promise<ToolResult['data'] & { summary: string }> {
   const { data: tasks } = await supabase
     .from('tasks')
-    .select('id, title, elapsed_pomodoros, estimated_pomodoros')
+    .select('id, title, elapsed_minutes, estimated_minutes')
     .in('status', ['todo', 'in-progress'])
     .is('parent_task_id', null);
 
@@ -185,8 +185,8 @@ async function execCompleteTask(args: { task_name: string }): Promise<ToolResult
   return {
     matched: true,
     task_title: match.title,
-    pomodoros: `${match.elapsed_pomodoros ?? 0}/${match.estimated_pomodoros ?? '?'}`,
-    summary: `Task "${match.title}" marked as done (${match.elapsed_pomodoros ?? 0}/${match.estimated_pomodoros ?? '?'} 🍅).`,
+    minutes: `${match.elapsed_minutes ?? 0} of ${match.estimated_minutes ?? '?'} min`,
+    summary: `Task "${match.title}" marked as done (${match.elapsed_minutes ?? 0} of ${match.estimated_minutes ?? '?'} min).`,
   };
 }
 
@@ -251,7 +251,7 @@ async function execAddTask(args: { title: string; notes?: string; due_date?: str
 
 async function execUpdateTask(args: {
   task_name: string; new_title?: string; notes?: string; notes_mode?: 'append' | 'replace';
-  due_date?: string; priority?: string; estimated_pomodoros?: number;
+  due_date?: string; priority?: string; estimated_minutes?: number;
 }): Promise<ToolResult['data'] & { summary: string }> {
   const { data: tasks } = await supabase
     .from('tasks')
@@ -274,7 +274,7 @@ async function execUpdateTask(args: {
   }
   if (args.due_date) { updates.due_date = args.due_date; changed.push(`due ${args.due_date}`); }
   if (args.priority) { updates.priority = args.priority; changed.push(`priority ${args.priority}`); }
-  if (args.estimated_pomodoros) { updates.estimated_pomodoros = args.estimated_pomodoros; changed.push(`${args.estimated_pomodoros} pomodoros`); }
+  if (args.estimated_minutes) { updates.estimated_minutes = args.estimated_minutes; changed.push(`${args.estimated_minutes} min`); }
 
   if (!changed.length) return { matched: true, summary: `Nothing to change on "${match.title}".` };
   const { error } = await supabase.from('tasks').update(updates).eq('id', match.id);

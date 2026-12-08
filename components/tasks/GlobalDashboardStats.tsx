@@ -10,7 +10,6 @@ interface DashboardStats {
   todoTasks: number;
   estimatedMinutes: number;
   elapsedMinutes: number;
-  totalEstimatedPomodoros: number;
 }
 
 function formatMinutes(mins: number): string {

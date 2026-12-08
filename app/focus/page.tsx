@@ -36,11 +36,11 @@ function TaskPicker({ onSelect }: { onSelect: (task: TimerTask | null) => void }
     ]).then(([taskData, pressureData]) => {
       const mapped = (taskData.tasks ?? [])
         .filter((t: { status: string }) => t.status !== 'done')
-        .map((t: { id: string; title: string; estimated_pomodoros: number; elapsed_pomodoros: number }) => ({
+        .map((t: { id: string; title: string; estimated_minutes: number | null; elapsed_minutes: number | null }) => ({
           id: t.id,
           title: t.title,
-          estimated_pomodoros: t.estimated_pomodoros,
-          elapsed_pomodoros: t.elapsed_pomodoros,
+          estimated_minutes: t.estimated_minutes ?? 25,
+          elapsed_minutes: t.elapsed_minutes ?? 0,
         }));
       setTasks(mapped);
       setPressureTasks((pressureData.tasks ?? []).filter((t: PressureTask) => t.status !== 'done'));
@@ -106,7 +106,7 @@ function TaskPicker({ onSelect }: { onSelect: (task: TimerTask | null) => void }
                   return (
                     <button
                       key={pt.id}
-                      onClick={() => handleSelect({ id: pt.id, title: pt.title, estimated_pomodoros: 1, elapsed_pomodoros: 0 })}
+                      onClick={() => handleSelect({ id: pt.id, title: pt.title, estimated_minutes: 25, elapsed_minutes: 0 })}
                       className="w-full flex items-center justify-between px-4 py-2.5 text-sm hover:bg-zinc-800 transition-colors text-left gap-3"
                     >
                       <span className="text-white truncate">{pt.title}</span>
@@ -144,7 +144,7 @@ function TaskPicker({ onSelect }: { onSelect: (task: TimerTask | null) => void }
                   >
                     <span className="text-white truncate">{task.title}</span>
                     <span className="text-zinc-600 text-xs shrink-0">
-                      {task.elapsed_pomodoros}/{task.estimated_pomodoros} 🍅
+                      {task.elapsed_minutes}/{task.estimated_minutes} min
                     </span>
                   </button>
                 ))}
