@@ -21,6 +21,30 @@ interface EntriesListProps {
 
 const SEARCH_DEBOUNCE_MS = 400;
 
+/** Entry HTML to a plain-text excerpt for the list row (the full entry opens in the editor). */
+function excerpt(html: string): string {
+    return html
+        .replace(/<(br|\/p|\/h[1-6]|\/li|\/div)\s*\/?>/gi, ' ')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+/** Attached image plus any images inside the entry body. */
+function imageCount(entry: Entry): number {
+    return (entry.image_url ? 1 : 0) + (entry.content.match(/<img\b/gi)?.length ?? 0);
+}
+
+function monthKey(iso: string): string {
+    return new Date(iso).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
 function ReasonChips({ reasons }: { reasons: MatchReason[] }) {
     return (
         <div className="mb-2 flex flex-wrap gap-1.5 text-[11px]">
@@ -70,6 +94,17 @@ export default function EntriesList({ initialEntries }: EntriesListProps) {
 
     const filteredEntries = results ?? initialEntries;
 
+    // Consecutive entries of the same month (initialEntries is newest first).
+    const groups: { month: string; entries: Entry[] }[] = [];
+    if (!results) {
+        for (const entry of filteredEntries) {
+            const month = monthKey(entry.created_at);
+            const last = groups[groups.length - 1];
+            if (last && last.month === month) last.entries.push(entry);
+            else groups.push({ month, entries: [entry] });
+        }
+    }
+
     return (
         <div className="space-y-8">
             {/* Search Bar */}
@@ -96,58 +131,71 @@ export default function EntriesList({ initialEntries }: EntriesListProps) {
             )}
             {searchError && <p className="text-xs text-rose-400 -mt-4">Search failed. Try again in a moment.</p>}
 
-            {/* Entries Timeline */}
-            <div className="space-y-8">
-                {filteredEntries.map((entry) => (
-                    <div key={entry.id} className="relative pl-8 border-l border-zinc-800 group">
-                        <span className="absolute -left-[5px] top-0 w-2.5 h-2.5 rounded-full bg-zinc-800 border-2 border-zinc-950" />
-
-                        {/* Actions */}
-                        <div className="absolute right-0 top-0 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-2">
-                            <Link
-                                href={`/entries/${entry.id}/edit`}
-                                className="text-zinc-500 hover:text-indigo-400 p-2 hover:bg-zinc-800/50 rounded-full transition-colors"
-                                title="Edit entry"
-                            >
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
-                            </Link>
-                            <DeleteEntryButton entryId={entry.id} />
-                        </div>
-                        <div className="mb-2 pr-8 text-xs text-zinc-500 font-mono flex items-center gap-2">
-                            <span>
-                                {new Date(entry.created_at).toLocaleDateString('en-US', {
-                                    weekday: 'short',
-                                    month: 'long',
-                                    day: 'numeric',
-                                    year: 'numeric',
-                                })}
-                                &nbsp;&bull;&nbsp;
-                                {new Date(entry.created_at).toLocaleTimeString('en-US', {
-                                    hour: '2-digit',
-                                    minute: '2-digit'
-                                })}
-                            </span>
-                            {entry.mood && (
-                                <span className="text-base bg-zinc-900 px-1.5 py-0.5 rounded-md border border-zinc-800" title="Mood">
-                                    {entry.mood}
+            {/* Entries Timeline. User-requested: grouped by month, each entry shortened to a 2-line
+                preview that opens the full entry. Search results stay one flat list because they are
+                ordered by relevance, and month groups would hide that order. Don't go back to
+                rendering every entry in full here. */}
+            <div className="space-y-10">
+                {(results ? [{ month: '', entries: results }] : groups).map((g) => (
+                    <section key={g.month || 'results'} aria-label={g.month || 'Search results'}>
+                        {g.month && (
+                            <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-zinc-500">
+                                {g.month}
+                                <span className="ml-2 text-zinc-600 normal-case tracking-normal font-normal">
+                                    {g.entries.length} {g.entries.length === 1 ? 'entry' : 'entries'}
                                 </span>
-                            )}
-                        </div>
-                        {entry.reasons && entry.reasons.length > 0 && <ReasonChips reasons={entry.reasons} />}
-                        {entry.image_url && (
-                            <div className="my-4">
-                                <img
-                                    src={entry.image_url}
-                                    alt="Entry attachment"
-                                    className="max-h-64 object-contain rounded-lg border border-zinc-800 bg-zinc-900/50"
-                                />
-                            </div>
+                            </h2>
                         )}
-                        <div
-                            className="prose prose-invert prose-p:text-lg prose-p:leading-relaxed prose-p:text-zinc-300 font-serif max-w-none [&_[data-type=ai-question]]:bg-indigo-950/30 [&_[data-type=ai-question]]:border-l-4 [&_[data-type=ai-question]]:border-indigo-500 [&_[data-type=ai-question]]:p-4 [&_[data-type=ai-question]]:my-4 [&_[data-type=ai-question]]:rounded-r-lg [&_[data-type=ai-question]]:text-indigo-200 [&_[data-type=ai-question]]:italic"
-                            dangerouslySetInnerHTML={{ __html: entry.content }}
-                        />
-                    </div>
+                        <div className="space-y-6">
+                            {g.entries.map((entry) => {
+                                const images = imageCount(entry);
+                                const text = excerpt(entry.content);
+                                return (
+                                    <div key={entry.id} className="relative pl-8 border-l border-zinc-800 group">
+                                        <span className="absolute -left-[5px] top-0 w-2.5 h-2.5 rounded-full bg-zinc-800 border-2 border-zinc-950" />
+
+                                        {/* Actions */}
+                                        <div className="absolute right-0 top-0 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-2">
+                                            <Link
+                                                href={`/entries/${entry.id}/edit`}
+                                                className="text-zinc-500 hover:text-indigo-400 p-2 hover:bg-zinc-800/50 rounded-full transition-colors"
+                                                title="Edit entry"
+                                            >
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+                                            </Link>
+                                            <DeleteEntryButton entryId={entry.id} />
+                                        </div>
+                                        <Link href={`/entries/${entry.id}/edit`} className="block pr-20">
+                                            <div className="mb-1.5 text-xs text-zinc-500 font-mono flex items-center gap-2">
+                                                <span>
+                                                    {new Date(entry.created_at).toLocaleDateString('en-US', {
+                                                        weekday: 'short',
+                                                        month: 'long',
+                                                        day: 'numeric',
+                                                    })}
+                                                    &nbsp;&bull;&nbsp;
+                                                    {new Date(entry.created_at).toLocaleTimeString('en-US', {
+                                                        hour: '2-digit',
+                                                        minute: '2-digit'
+                                                    })}
+                                                    {images > 0 && <>&nbsp;&bull;&nbsp;{images} image{images > 1 ? 's' : ''}</>}
+                                                </span>
+                                                {entry.mood && (
+                                                    <span className="text-base bg-zinc-900 px-1.5 py-0.5 rounded-md border border-zinc-800" title="Mood">
+                                                        {entry.mood}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {entry.reasons && entry.reasons.length > 0 && <ReasonChips reasons={entry.reasons} />}
+                                            <p className="font-serif text-lg leading-relaxed text-zinc-300 line-clamp-2 break-words group-hover:text-zinc-100 transition-colors">
+                                                {text || <span className="text-zinc-600 italic">Empty entry</span>}
+                                            </p>
+                                        </Link>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
                 ))}
 
                 {filteredEntries.length === 0 && (

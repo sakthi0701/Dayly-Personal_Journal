@@ -87,3 +87,11 @@ Timer path: the timer lives in the browser (Zustand + `localStorage`); `timer/st
 - **Key Decisions & Trade-offs:**
   - Template wording copied unchanged from `new-ui`; the picker and heading styles were rewritten in the old palette (indigo sentence-case headings, not the redesign's capital sign lettering).
   - Added the missing placeholder CSS, so the "What's on your mind today?" prompt shows for the first time. `MoodSelector.tsx` left in place, unused.
+
+### Journal grouped by month, shortened entries - 2026-12-08
+- **What & Why:** The journal timeline now sits under month headings ("November 2026 · 8 entries") and each entry shows a 2-line text preview instead of the full entry, so the page is scannable. Ported from the `new-ui` redesign onto the old timeline look.
+- **Input → Process → Output:** `EntriesList` receives entries newest first → consecutive entries of the same month are grouped → each entry's HTML is turned into plain text and clamped to two lines (`line-clamp-2`) → clicking an entry opens `/entries/[id]/edit`. Search results stay one flat list in relevance order.
+- **State & Storage:** Nothing new stored; purely how the list is drawn.
+- **Key Decisions & Trade-offs:**
+  - Images are no longer drawn in the list; an image count appears next to the time instead. The year moved from each entry into the month heading.
+  - Months use the calendar date, not the 04:00 day, so a 1 am entry on the 1st sits under the new month.
